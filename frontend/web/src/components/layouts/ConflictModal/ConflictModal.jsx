@@ -12,8 +12,11 @@ function ConflictModal() {
     isOpen,
     isResolving,
     conflictData,
+    isSameFolder,
     handleClose,
     handleKeyDown,
+    handleMerge,
+    handleReplaceAll,
     handleKeepBoth,
   } = useConflictModal();
 
@@ -62,8 +65,9 @@ function ConflictModal() {
             <button
               type="button"
               className="conflict-modal-dialog__btn conflict-modal-dialog__btn--merge"
-              title="Only copy new or modified files, preserving untouched items"
-              disabled={isResolving}
+              onClick={handleMerge}
+              title={isSameFolder ? 'Cannot merge a folder with itself in the same location' : 'Only copy new or modified files, preserving untouched items'}
+              disabled={isResolving || isSameFolder}
             >
               Merge
             </button>
@@ -72,8 +76,9 @@ function ConflictModal() {
           <button
             type="button"
             className="conflict-modal-dialog__btn conflict-modal-dialog__btn--replace"
-            title="Replace entire existing item with the copied one"
-            disabled={isResolving}
+            onClick={handleReplaceAll}
+            title={isSameFolder ? 'Cannot replace a folder with itself in the same location' : 'Replace entire existing item with the copied one'}
+            disabled={isResolving || isSameFolder}
           >
             Replace All
           </button>

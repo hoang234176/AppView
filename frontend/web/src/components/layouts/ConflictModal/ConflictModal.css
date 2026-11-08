@@ -147,6 +147,12 @@
   outline: none;
 }
 
+.conflict-modal-dialog__btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
 /* Các nút lựa chọn hành động (Merge, Replace All, Keep Both) - Dùng chung màu xám trung tính phẳng */
 .conflict-modal-dialog__btn--merge,
 .conflict-modal-dialog__btn--replace,

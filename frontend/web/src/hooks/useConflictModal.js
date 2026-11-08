@@ -37,6 +37,14 @@ export default function useConflictModal() {
     setIsOpen(false);
   }, []);
 
+  // Kiểm tra xem có đang thao tác trong cùng một thư mục cha không (dán tại chỗ)
+  const cleanSrc = String(conflictData?.srcPath || '').replace(/^\/+|\/+$/g, '');
+  const srcParent = cleanSrc.includes('/') ? cleanSrc.substring(0, cleanSrc.lastIndexOf('/')) : '';
+  const cleanDest = String(conflictData?.destPath || '').replace(/^\/+|\/+$/g, '');
+  const isSameFolder =
+    String(conflictData?.srcDrive || 'HDD').toLowerCase() === String(conflictData?.destDrive || 'HDD').toLowerCase() &&
+    srcParent === cleanDest;
+
   // Xử lý phím tắt ESC để đóng bảng
   const handleKeyDown = useCallback(
     (e) => {
@@ -46,6 +54,122 @@ export default function useConflictModal() {
     },
     [handleClose]
   );
+
+  // Xử lý hành động Replace All: Thay thế toàn bộ thư mục đích cũ bằng thư mục mới
+  const handleReplaceAll = useCallback(async () => {
+    if (isResolving) return;
+
+    // Báo lỗi sớm ngay tại client nếu sao chép và dán cùng vị trí cha
+    if (isSameFolder) {
+      triggerNotification({
+        type: 'error',
+        title: 'Cannot Replace',
+        message: 'Cannot replace a folder with itself in the same location.',
+      });
+      return;
+    }
+
+    setIsResolving(true);
+    try {
+      const host = serverConfig?.coordinator?.host;
+      const port = serverConfig?.coordinator?.port;
+      const payload = {
+        src_drive: conflictData.srcDrive,
+        src_path: conflictData.srcPath,
+        dest_drive: conflictData.destDrive,
+        dest_path: conflictData.destPath,
+        type: conflictData.type || 'folder',
+        resolution: 'replace',
+      };
+
+      handleClose();
+
+      const isCut = conflictData.mode === 'cut';
+      const res = isCut
+        ? await moveFolderApi(host, port, payload)
+        : await copyFolderApi(host, port, payload);
+
+      if (!res.ok) {
+        triggerNotification({
+          type: 'error',
+          title: isCut ? 'Move Failed' : 'Replace Failed',
+          message: res.error || 'Failed to replace item.',
+        });
+      } else {
+        window.dispatchEvent(new CustomEvent('refresh-tree'));
+        window.dispatchEvent(new CustomEvent('refresh-contents'));
+        if (isCut && clearCopiedItem) {
+          clearCopiedItem();
+        }
+      }
+    } catch (err) {
+      triggerNotification({
+        type: 'error',
+        title: 'Connection Error',
+        message: err.message || 'Unable to connect to Server.',
+      });
+    } finally {
+      setIsResolving(false);
+    }
+  }, [isResolving, isSameFolder, serverConfig, conflictData, handleClose, triggerNotification, clearCopiedItem]);
+
+  // Xử lý hành động Merge: Ghi đè hợp nhất (chỉ chép tệp mới/khác biệt, giữ nguyên tệp không trùng)
+  const handleMerge = useCallback(async () => {
+    if (isResolving) return;
+
+    // Báo lỗi sớm ngay tại client nếu sao chép và dán cùng vị trí cha
+    if (isSameFolder) {
+      triggerNotification({
+        type: 'error',
+        title: 'Cannot Merge',
+        message: 'Cannot merge a folder with itself in the same location.',
+      });
+      return;
+    }
+
+    setIsResolving(true);
+    try {
+      const host = serverConfig?.coordinator?.host;
+      const port = serverConfig?.coordinator?.port;
+      const payload = {
+        src_drive: conflictData.srcDrive,
+        src_path: conflictData.srcPath,
+        dest_drive: conflictData.destDrive,
+        dest_path: conflictData.destPath,
+        type: conflictData.type || 'folder',
+        resolution: 'merge',
+      };
+
+      handleClose();
+
+      const isCut = conflictData.mode === 'cut';
+      const res = isCut
+        ? await moveFolderApi(host, port, payload)
+        : await copyFolderApi(host, port, payload);
+
+      if (!res.ok) {
+        triggerNotification({
+          type: 'error',
+          title: isCut ? 'Move Failed' : 'Merge Failed',
+          message: res.error || 'Failed to merge items.',
+        });
+      } else {
+        window.dispatchEvent(new CustomEvent('refresh-tree'));
+        window.dispatchEvent(new CustomEvent('refresh-contents'));
+        if (isCut && clearCopiedItem) {
+          clearCopiedItem();
+        }
+      }
+    } catch (err) {
+      triggerNotification({
+        type: 'error',
+        title: 'Connection Error',
+        message: err.message || 'Unable to connect to Server.',
+      });
+    } finally {
+      setIsResolving(false);
+    }
+  }, [isResolving, isSameFolder, serverConfig, conflictData, handleClose, triggerNotification, clearCopiedItem]);
 
   // Xử lý hành động Keep Both: Sao chép/Di chuyển với tên mới được tự động gắn số thứ tự (ví dụ: "Fancam (1)")
   const handleKeepBoth = useCallback(async () => {
@@ -112,9 +236,12 @@ export default function useConflictModal() {
     isOpen,
     isResolving,
     conflictData,
+    isSameFolder,
     handleOpen,
     handleClose,
     handleKeyDown,
+    handleMerge,
+    handleReplaceAll,
     handleKeepBoth,
   };
 }

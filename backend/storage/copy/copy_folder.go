@@ -45,27 +45,14 @@ func DetectFolderConflict(destFolder, folderName string, isSameFolder bool) (has
 
 	target := filepath.Join(destFolder, safeName)
 
-	if isSameFolder {
-		// Dán cùng thư mục: luôn tạo bản sao Copy_...
-		cand1 := filepath.Join(destFolder, fmt.Sprintf("Copy_%s", safeName))
-		if _, err := os.Stat(cand1); os.IsNotExist(err) {
-			return true, fmt.Sprintf("Copy_%s", safeName)
+	// Khác thư mục và chưa tồn tại -> không xung đột, giữ nguyên tên
+	if !isSameFolder {
+		if _, err := os.Stat(target); os.IsNotExist(err) {
+			return false, safeName
 		}
-		for i := 2; i <= 1000; i++ {
-			cand := filepath.Join(destFolder, fmt.Sprintf("Copy (%d)_%s", i, safeName))
-			if _, err := os.Stat(cand); os.IsNotExist(err) {
-				return true, fmt.Sprintf("Copy (%d)_%s", i, safeName)
-			}
-		}
-		return true, fmt.Sprintf("Copy_%s", safeName)
 	}
 
-	// Khác thư mục: kiểm tra xem tên đã tồn tại trên đĩa chưa
-	if _, err := os.Stat(target); os.IsNotExist(err) {
-		return false, safeName
-	}
-
-	// Đã tồn tại -> tính tên Keep Both: {name} (1), {name} (2)...
+	// Dán cùng thư mục (duplicate) hoặc khác thư mục nhưng đã tồn tại (keep_both) -> thống nhất tên {safeName} (x)
 	for i := 1; i <= 1000; i++ {
 		cand := filepath.Join(destFolder, fmt.Sprintf("%s (%d)", safeName, i))
 		if _, err := os.Stat(cand); os.IsNotExist(err) {
@@ -73,7 +60,7 @@ func DetectFolderConflict(destFolder, folderName string, isSameFolder bool) (has
 		}
 	}
 
-	return true, fmt.Sprintf("%s (copy)", safeName)
+	return true, fmt.Sprintf("%s (1)", safeName)
 }
 
 // ExecuteCopyFolder thực hiện toàn bộ quy trình kiểm tra trùng tên và sao chép thư mục
@@ -125,10 +112,20 @@ func ExecuteCopyFolder(params FolderCopyParams) (*FolderCopyOutput, error) {
 	}
 	isSameFolder := strings.EqualFold(srcDrive, destDrive) && strings.EqualFold(srcParent, strings.Trim(destRelFolder, "/"))
 
+	resolution := strings.ToLower(strings.TrimSpace(params.Resolution))
+
+	// Báo lỗi sớm: Tuyệt đối không cho phép replace hoặc merge thư mục với chính nó khi dán vào cùng vị trí cha
+	if isSameFolder {
+		if resolution == "replace" {
+			return nil, fmt.Errorf("CANNOT_REPLACE_SELF: cannot replace folder '%s' with itself in the same location", folderName)
+		}
+		if resolution == "merge" {
+			return nil, fmt.Errorf("CANNOT_MERGE_SELF: cannot merge folder '%s' with itself in the same location", folderName)
+		}
+	}
+
 	// Bước 1: Phát hiện trùng tên
 	hasConflict, availableName := DetectFolderConflict(destFolder, folderName, isSameFolder)
-
-	resolution := strings.ToLower(strings.TrimSpace(params.Resolution))
 
 	// Nếu trùng tên và chưa có resolution -> phản hồi ngay lập tức để Frontend mở Modal
 	if hasConflict && resolution == "" {
@@ -209,7 +206,11 @@ func ExecuteCopyFolder(params FolderCopyParams) (*FolderCopyOutput, error) {
 	var copyErr error
 	switch resolution {
 	case "replace":
-		// Gỡ bỏ cơ chế bảo vệ: xóa sạch nội dung đích cũ và chép mới toàn bộ
+		// Xóa metadata cũ của thư mục đích bị thay thế trước khi xóa tệp
+		destDriveObj := configs.FindDriveForPath(destRoot)
+		if destDriveObj.ID != "" {
+			_ = metadata.DeleteFolderMetadata(destDriveObj.ID, newRelPath)
+		}
 		_ = os.RemoveAll(targetDestPath)
 		if err := os.MkdirAll(targetDestPath, 0755); err != nil {
 			copyErr = fmt.Errorf("failed to recreate destination folder: %w", err)

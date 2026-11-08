@@ -369,6 +369,14 @@ func (h *FolderHandler) CopyFolder(writer http.ResponseWriter, request *http.Req
 			writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "Cannot copy a folder into itself or its subfolder"})
 			return
 		}
+		if strings.Contains(errStr, "CANNOT_REPLACE_SELF") {
+			writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "Cannot replace an item with itself in the same location"})
+			return
+		}
+		if strings.Contains(errStr, "CANNOT_MERGE_SELF") {
+			writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "Cannot merge an item with itself in the same location"})
+			return
+		}
 		if strings.Contains(errStr, "SOURCE_NOT_FOUND") || strings.Contains(errStr, "not found") {
 			writeJSON(writer, http.StatusNotFound, map[string]string{"error": "Source item not found"})
 			return

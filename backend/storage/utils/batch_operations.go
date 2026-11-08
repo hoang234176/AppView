@@ -157,19 +157,7 @@ func copyDirWithProgress(srcFull, destFull string, onProgress ProgressCallback, 
 }
 
 func getAvailableCopyPath(destFolder, fileName string) string {
-	target := filepath.Join(destFolder, fmt.Sprintf("Copy_%s", fileName))
-	if _, err := os.Stat(target); os.IsNotExist(err) {
-		return target
-	}
-	ext := filepath.Ext(fileName)
-	nameWithoutExt := strings.TrimSuffix(fileName, ext)
-	for i := 2; i <= 1000; i++ {
-		candidate := filepath.Join(destFolder, fmt.Sprintf("Copy (%d)_%s%s", i, nameWithoutExt, ext))
-		if _, err := os.Stat(candidate); os.IsNotExist(err) {
-			return candidate
-		}
-	}
-	return target
+	return GetAvailableKeepBothPath(destFolder, fileName)
 }
 
 func GetAvailableKeepBothPath(destFolder, fileName string) string {

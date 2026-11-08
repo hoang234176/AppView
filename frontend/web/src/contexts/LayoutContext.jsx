@@ -303,11 +303,28 @@ export function LayoutProvider({ children }) {
     };
 
     const handleCopyProgress = (e) => {
-      const { id, name, targetName, sourceName, itemType, destDrive, destPath, progress, status } = e.detail || {};
+      const { id, name, targetName, sourceName, itemType, destDrive, destPath, progress, status, totalBytes, copiedBytes } = e.detail || {};
       const jobId = id || name;
       if (!jobId) return;
 
+      const targetDisplayName = targetName || name || sourceName;
+      const cleanDest = String(destPath || '').trim().replace(/^\/+|\/+$/g, '');
+      const targetRelPath = cleanDest ? `${cleanDest}/${targetDisplayName}` : targetDisplayName;
+      const prog = typeof progress === 'number' ? progress : 0;
+      const numTotalBytes = typeof totalBytes === 'number' ? totalBytes : 0;
+
       if (status === 'completed' || status === 'failed') {
+        if (status === 'completed' && numTotalBytes > 0) {
+          window.dispatchEvent(
+            new CustomEvent('folder-size-cached', {
+              detail: {
+                drive: String(destDrive || 'HDD').trim(),
+                path: targetRelPath,
+                size: numTotalBytes,
+              },
+            })
+          );
+        }
         setActiveCopyingJobs((prev) => prev.filter((j) => j.id !== jobId && j.key !== jobId));
         if (status === 'completed') {
           window.dispatchEvent(new CustomEvent('refresh-contents'));
@@ -315,11 +332,6 @@ export function LayoutProvider({ children }) {
         }
         return;
       }
-
-      const targetDisplayName = targetName || name || sourceName;
-      const cleanDest = String(destPath || '').trim().replace(/^\/+|\/+$/g, '');
-      const targetRelPath = cleanDest ? `${cleanDest}/${targetDisplayName}` : targetDisplayName;
-      const prog = typeof progress === 'number' ? progress : 0;
 
       setActiveCopyingJobs((prev) => {
         const index = prev.findIndex((j) => j.id === jobId || j.key === jobId);
@@ -329,6 +341,8 @@ export function LayoutProvider({ children }) {
             ...updated[index],
             name: targetDisplayName,
             copyProgress: prog,
+            totalBytes: numTotalBytes > 0 ? numTotalBytes : updated[index].totalBytes,
+            copiedBytes: typeof copiedBytes === 'number' ? copiedBytes : updated[index].copiedBytes,
           };
           return updated;
         }
@@ -345,6 +359,8 @@ export function LayoutProvider({ children }) {
             path: targetRelPath,
             isCopying: true,
             copyProgress: prog,
+            totalBytes: numTotalBytes,
+            copiedBytes: typeof copiedBytes === 'number' ? copiedBytes : 0,
           },
         ];
       });

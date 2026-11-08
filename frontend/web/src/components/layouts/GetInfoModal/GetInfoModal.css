@@ -62,23 +62,57 @@
   justify-content: flex-end;
 }
 
-.get-info-dialog__folder-preview {
+/* Hiển thị icon thư mục chuẩn macOS có gradient đa tầng và kẹp thumbnail */
+.get-info-dialog__folder-mac-preview {
+  height: 76px;
+  width: 90px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  transform: scale(0.72);
+  transform-origin: center right;
+  pointer-events: none;
+}
+
+/* Fallback khi là file ảnh hoặc video mà không có ảnh thumbnail */
+.get-info-dialog__media-fallback {
   height: 76px;
   width: 76px;
   border-radius: 12px;
   background-color: #f1f5f9;
   border: 1px solid #e2e8f0;
-  color: #0284c7;
+  color: #64748b;
   display: flex;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
 }
 
-:is(.dark, :root.dark) .get-info-dialog__folder-preview {
+:is(.dark, :root.dark) .get-info-dialog__media-fallback {
   background-color: #262628;
   border-color: #38383a;
-  color: #38bdf8;
+  color: #94a3b8;
+}
+
+/* Khối loading đồng bộ cho thumbnail preview */
+.get-info-dialog__preview-loading {
+  height: 76px;
+  width: 76px;
+  border-radius: 12px;
+  background-color: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+:is(.dark, :root.dark) .get-info-dialog__preview-loading {
+  background-color: #262628;
+  border-color: #38383a;
+  color: #94a3b8;
 }
 
 .get-info-dialog__folder-icon {
@@ -170,15 +204,17 @@
 /* Body / Danh sách chi tiết thông số */
 .get-info-dialog__body {
   width: 100%;
-  min-height: 168px;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   background-color: #f8fafc;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
   padding: 10px 12px;
   box-sizing: border-box;
+  overflow: hidden;
+  transition: height 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: height;
 }
 
 :is(.dark, :root.dark) .get-info-dialog__body {
@@ -186,13 +222,20 @@
   border-color: #38383a;
 }
 
+.get-info-dialog__body-inner {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
 .get-info-dialog__loading {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 100%;
-  min-height: 146px;
+  min-height: 80px;
   box-sizing: border-box;
+  animation: getInfoFadeIn 0.15s ease forwards;
 }
 
 .get-info-dialog__specs {
@@ -200,6 +243,7 @@
   flex-direction: column;
   gap: 8px;
   width: 100%;
+  animation: getInfoFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .get-info-dialog__row {

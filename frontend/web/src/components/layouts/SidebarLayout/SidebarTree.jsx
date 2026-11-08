@@ -238,6 +238,30 @@ function SidebarTree({ activeDriveId = 'drive-1', isLoading = false }) {
     return toExpand;
   }, [expandedIds, copyingFolders]);
 
+  // Tự động mở rộng và DUY TRÌ trạng thái mở vĩnh viễn của các nhánh cha sau khi copy/cut hoàn thành (Lựa chọn 1)
+  useEffect(() => {
+    if (!copyingFolders || copyingFolders.length === 0) return;
+    setExpandedIds((prev) => {
+      let changed = false;
+      const next = new Set(prev);
+      copyingFolders.forEach((f) => {
+        const cleanDest = String(f.destPath || '').trim().replace(/^\/+|\/+$/g, '');
+        if (cleanDest) {
+          const segments = cleanDest.split('/').filter(Boolean);
+          let curr = '';
+          for (const seg of segments) {
+            curr = curr ? `${curr}/${seg}` : seg;
+            if (!next.has(curr)) {
+              next.add(curr);
+              changed = true;
+            }
+          }
+        }
+      });
+      return changed ? next : prev;
+    });
+  }, [copyingFolders]);
+
   const displayFolders = useMemo(() => {
     return attachCopyingFolders(folders, copyingFolders);
   }, [folders, copyingFolders]);
@@ -300,6 +324,28 @@ function SidebarTree({ activeDriveId = 'drive-1', isLoading = false }) {
       if (selectedId === oldPath && newPath) {
         setSelectedId(newPath);
         navigate(`/${normalizedDriveId}?path=${encodeURIComponent(newPath)}`, { replace: true });
+      }
+
+      // Giữ mở thư mục đích khi có thư mục vừa được di chuyển đến
+      if (newPath) {
+        const cleanNew = String(newPath).trim().replace(/^\/+|\/+$/g, '');
+        if (cleanNew.includes('/')) {
+          const parent = cleanNew.substring(0, cleanNew.lastIndexOf('/'));
+          const segments = parent.split('/').filter(Boolean);
+          let curr = '';
+          setExpandedIds((prev) => {
+            const next = new Set(prev);
+            let changed = false;
+            for (const seg of segments) {
+              curr = curr ? `${curr}/${seg}` : seg;
+              if (!next.has(curr)) {
+                next.add(curr);
+                changed = true;
+              }
+            }
+            return changed ? next : prev;
+          });
+        }
       }
     };
 

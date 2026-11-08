@@ -11,7 +11,6 @@ function DeleteFolderModal() {
   const {
     isOpen,
     isDeleting,
-    error,
     folderName,
     handleClose,
     handleDelete,
@@ -48,13 +47,6 @@ function DeleteFolderModal() {
             Are you sure you want to delete <span className="delete-folder-dialog__target-name">“{folderName}”</span>? This action cannot be undone.
           </p>
         </div>
-
-        {/* Thông báo lỗi nếu xảy ra sự cố */}
-        {error && (
-          <p className="delete-folder-dialog__error-msg" role="alert">
-            {error}
-          </p>
-        )}
 
         {/* Cặp nút bấm dạng viên thuốc (Pill Buttons) song song chuẩn macOS Alert */}
         <div className="delete-folder-dialog__footer">

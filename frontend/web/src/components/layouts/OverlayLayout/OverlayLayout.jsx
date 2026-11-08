@@ -16,7 +16,6 @@ function OverlayLayout() {
   return (
     <div className="app-overlays contents">
       <ServerConnectionModal />
-      <NotificationLayout />
       <NewFolderModal />
       <RenameModal />
       <GetInfoModal />
@@ -24,6 +23,7 @@ function OverlayLayout() {
       <ConflictModal />
       <FolderContextMenu />
       <InitialLoadingOverlay />
+      <NotificationLayout />
     </div>
   );
 }

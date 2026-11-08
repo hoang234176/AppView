@@ -2664,6 +2664,12 @@ func (h *Handler) HandleFolderCopyMessage(msg Message, send SendFunc) {
 			if strings.Contains(err.Error(), "CIRCULAR_COPY") {
 				code = "CIRCULAR_COPY"
 			}
+			if strings.Contains(err.Error(), "CANNOT_REPLACE_SELF") {
+				code = "CANNOT_REPLACE_SELF"
+			}
+			if strings.Contains(err.Error(), "CANNOT_MERGE_SELF") {
+				code = "CANNOT_MERGE_SELF"
+			}
 			_ = send(Message{
 				Type:   FolderCopy,
 				TaskID: msg.TaskID,

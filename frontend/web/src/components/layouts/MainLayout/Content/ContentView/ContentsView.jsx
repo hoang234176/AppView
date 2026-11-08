@@ -69,6 +69,8 @@ function ContentsView() {
               type: 'folder',
               itemKey,
               isJustCreated: true,
+              mod_time: folder.mod_time || new Date().toISOString(),
+              size: folder.size ?? 0,
             },
           ];
         });
@@ -131,9 +133,11 @@ function ContentsView() {
           drive: normActiveDrive,
           isCopying: true,
           copyProgress: typeof job.copyProgress === 'number' ? job.copyProgress : 0,
+          size: typeof job.totalBytes === 'number' && job.totalBytes > 0 ? job.totalBytes : (folderSizes[`${normActiveDrive}:${targetRelPath}`] ?? 0),
+          mod_time: job.mod_time || new Date().toISOString(),
         };
       });
-  }, [activeCopyingJobs, activeDrive, currentPath]);
+  }, [activeCopyingJobs, activeDrive, currentPath, folderSizes]);
 
   // Gộp chung Thư mục, Ảnh, Video vào một khối duy nhất chuẩn Finder
   const allItems = useMemo(() => {
@@ -185,12 +189,14 @@ function ContentsView() {
       return (a.name || '').localeCompare(b.name || '', undefined, { numeric: true, sensitivity: 'base' });
     };
 
-    // Sắp xếp kiểu Finder: Thư mục lên trước, sau đó đến tệp
-    const sortedFolders = [...folderItems].sort(sortFn);
-    const sortedFiles = [...picItems, ...vidItems].sort(sortFn);
+    const copyingFolders = sessionCopyingItems.filter((item) => !item.type || item.type === 'folder');
+    const copyingFiles = sessionCopyingItems.filter((item) => item.type && item.type !== 'folder');
 
-    // QUAN TRỌNG: Thư mục vừa tạo trong phiên hiện tại được thêm vào SAU CÙNG của mảng (sau cả file cuối cùng)
-    return [...sortedFolders, ...sortedFiles, ...sessionCreatedFolders, ...sessionCopyingItems];
+    // Sắp xếp kiểu Finder: Thư mục lên trước (bao gồm cả thư mục đang copy và vừa tạo được chèn theo đúng thứ tự sort), sau đó đến tệp
+    const sortedFolders = [...folderItems, ...sessionCreatedFolders, ...copyingFolders].sort(sortFn);
+    const sortedFiles = [...picItems, ...vidItems, ...copyingFiles].sort(sortFn);
+
+    return [...sortedFolders, ...sortedFiles];
   }, [rawFolders, pictures, videos, sessionCreatedFolders, sessionCopyingItems, sortBy, activeDrive, folderSizes]);
 
   // Lọc nội dung chỉ trong phạm vi thư mục hiện tại theo searchQuery (đã debounce 250ms)

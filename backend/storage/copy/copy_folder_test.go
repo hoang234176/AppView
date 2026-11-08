@@ -3,6 +3,7 @@ package copyop
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -30,10 +31,10 @@ func TestDetectFolderConflict(t *testing.T) {
 		t.Fatalf("expected conflict with (1), got hasConflict=%v, available=%s", hasConflict, available)
 	}
 
-	// 3. Thư mục đã tồn tại trong cùng thư mục cha (isSameFolder=true) -> gợi ý "Copy_TestFolder"
+	// 3. Thư mục đã tồn tại trong cùng thư mục cha (isSameFolder=true) -> thống nhất gợi ý "TestFolder (1)"
 	hasConflict, available = DetectFolderConflict(tempDir, "TestFolder", true)
-	if !hasConflict || available != "Copy_TestFolder" {
-		t.Fatalf("expected conflict with Copy_, got hasConflict=%v, available=%s", hasConflict, available)
+	if !hasConflict || available != "TestFolder (1)" {
+		t.Fatalf("expected conflict with (1), got hasConflict=%v, available=%s", hasConflict, available)
 	}
 }
 
@@ -157,5 +158,31 @@ func TestExecuteCopyFolder(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(destParent, "SourceFolder (1)")); os.IsNotExist(err) {
 		t.Fatalf("expected SourceFolder (1) to exist on disk")
+	}
+
+	// Test 6: Báo lỗi sớm khi replace thư mục với chính nó trong cùng vị trí (isSameFolder)
+	_, errReplaceSelf := ExecuteCopyFolder(FolderCopyParams{
+		SrcDrive:      "HDD",
+		SrcRelPath:    "SourceFolder",
+		DestDrive:     "HDD",
+		DestRelFolder: "",
+		Resolution:    "replace",
+		TaskID:        "test-copy-replace-self",
+	})
+	if errReplaceSelf == nil || !strings.Contains(errReplaceSelf.Error(), "CANNOT_REPLACE_SELF") {
+		t.Fatalf("expected CANNOT_REPLACE_SELF error, got %v", errReplaceSelf)
+	}
+
+	// Test 7: Báo lỗi sớm khi merge thư mục với chính nó trong cùng vị trí (isSameFolder)
+	_, errMergeSelf := ExecuteCopyFolder(FolderCopyParams{
+		SrcDrive:      "HDD",
+		SrcRelPath:    "SourceFolder",
+		DestDrive:     "HDD",
+		DestRelFolder: "",
+		Resolution:    "merge",
+		TaskID:        "test-copy-merge-self",
+	})
+	if errMergeSelf == nil || !strings.Contains(errMergeSelf.Error(), "CANNOT_MERGE_SELF") {
+		t.Fatalf("expected CANNOT_MERGE_SELF error, got %v", errMergeSelf)
 	}
 }

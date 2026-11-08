@@ -24,6 +24,25 @@ export default function useFolderSizes({ rawFolders = [], activeDrive = 'SSD', s
   // Bộ nhớ đệm kích thước thư mục trong phiên: `${drive}:${path}` -> sizeInBytes
   const [folderSizes, setFolderSizes] = useState({});
 
+  // Lắng nghe sự kiện kích thước thư mục vừa hoàn thành từ tiến trình sao chép để cập nhật ngay lập tức vào cache
+  useEffect(() => {
+    const handleFolderSizeCached = (e) => {
+      const { drive, path, size } = e.detail || {};
+      if (drive && path && typeof size === 'number') {
+        const itemKey = `${drive}:${path}`;
+        setFolderSizes((prev) => ({
+          ...prev,
+          [itemKey]: size,
+        }));
+      }
+    };
+
+    window.addEventListener('folder-size-cached', handleFolderSizeCached);
+    return () => {
+      window.removeEventListener('folder-size-cached', handleFolderSizeCached);
+    };
+  }, []);
+
   // Kiểm tra toàn bộ thư mục hiển thị đã có kích thước trong bộ nhớ chưa
   const isAllSizesReady = useMemo(() => {
     if (sortBy !== 'size' || !Array.isArray(rawFolders) || rawFolders.length === 0) {
