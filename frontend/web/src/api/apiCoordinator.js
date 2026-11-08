@@ -16,6 +16,8 @@ export const GET_FOLDER_STATS_API = '/api/v1/folder/stats';
 export const CREATE_FOLDER_API = '/api/v1/folder';
 export const RENAME_FOLDER_API = '/api/v1/folder';
 export const DELETE_FOLDER_API = '/api/v1/folder';
+export const COPY_FOLDER_API = '/api/v1/copy/folder';
+export const MOVE_FOLDER_API = '/api/v1/folder/move';
 
 // 2. HTTP METHODS VIẾT HOA
 export const HTTP_METHOD_GET = 'GET';
@@ -32,6 +34,8 @@ export const DEFAULT_FOLDER_STATS_TIMEOUT_MS = 10000;
 export const DEFAULT_CREATE_FOLDER_TIMEOUT_MS = 10000;
 export const DEFAULT_RENAME_FOLDER_TIMEOUT_MS = 10000;
 export const DEFAULT_DELETE_FOLDER_TIMEOUT_MS = 10000;
+export const DEFAULT_COPY_FOLDER_TIMEOUT_MS = 0; // 0 = Không giới hạn timeout
+export const DEFAULT_MOVE_FOLDER_TIMEOUT_MS = 0; // 0 = Không giới hạn timeout
 
 /**
  * Kiểm tra kết nối tới dịch vụ Coordinator qua endpoint GET /health
@@ -880,6 +884,165 @@ export async function deleteFolderApi(
   }
 }
 
+/**
+ * Gửi yêu cầu sao chép thư mục hoặc tập tin tới Server qua endpoint POST /api/v1/copy/folder
+ * Tuân thủ Quy tắc 8 (try...catch...finally)
+ * @param {string} host - Host hoặc IP Coordinator
+ * @param {string|number} port - Cổng của Coordinator
+ * @param {object} payload - { src_drive, src_path, dest_drive, dest_path, type, resolution }
+ * @param {number} timeoutMs - Thời gian chờ tối đa (0 = không giới hạn)
+ * @returns {Promise<{ ok: boolean, isConflict?: boolean, conflictData?: object, data?: object, message?: string, error?: string }>}
+ */
+export async function copyFolderApi(
+  host,
+  port,
+  payload = {},
+  timeoutMs = DEFAULT_COPY_FOLDER_TIMEOUT_MS
+) {
+  const targetHost = String(host || '').trim();
+  const targetPort = String(port || '').trim();
+
+  if (!targetHost || !targetPort) {
+    return {
+      ok: false,
+      error: 'Missing server host or port from session.',
+    };
+  }
+
+  const url = `http://${targetHost}:${targetPort}${COPY_FOLDER_API}`;
+  const controller = new AbortController();
+  const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
+
+  try {
+    const response = await fetch(url, {
+      method: HTTP_METHOD_POST,
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+
+    const json = await response.json().catch(() => null);
+
+    if (!response.ok) {
+      if (response.status === 409 || json?.conflict === true) {
+        return {
+          ok: false,
+          isConflict: true,
+          conflictData: json?.data || json,
+          error: json?.message || 'Item already exists in destination.',
+        };
+      }
+      return {
+        ok: false,
+        error: json?.error || `Server responded with HTTP ${response.status}`,
+      };
+    }
+
+    return {
+      ok: true,
+      data: json?.data || json,
+      message: json?.message || 'Item copied successfully',
+    };
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      return {
+        ok: false,
+        error: `Copy request timed out (${timeoutMs / 1000}s).`,
+      };
+    }
+    return {
+      ok: false,
+      error: err.message || 'Error communicating with server.',
+    };
+  } finally {
+    if (timer) {
+      clearTimeout(timer);
+    }
+  }
+}
+
+/**
+ * Di chuyển thư mục hoặc tập tin qua endpoint POST /api/v1/folder/move
+ * @param {string} host - Host hoặc IP Coordinator
+ * @param {string|number} port - Cổng Coordinator
+ * @param {object} payload - { src_drive, src_path, dest_drive, dest_path, type, resolution }
+ * @param {number} timeoutMs - Thời gian chờ tối đa (0 = không giới hạn)
+ * @returns {Promise<{ ok: boolean, isConflict?: boolean, conflictData?: object, data?: object, message?: string, error?: string }>}
+ */
+export async function moveFolderApi(
+  host,
+  port,
+  payload = {},
+  timeoutMs = DEFAULT_MOVE_FOLDER_TIMEOUT_MS
+) {
+  const targetHost = String(host || '').trim();
+  const targetPort = String(port || '').trim();
+
+  if (!targetHost || !targetPort) {
+    return {
+      ok: false,
+      error: 'Missing server host or port from session.',
+    };
+  }
+
+  const url = `http://${targetHost}:${targetPort}${MOVE_FOLDER_API}`;
+  const controller = new AbortController();
+  const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
+
+  try {
+    const response = await fetch(url, {
+      method: HTTP_METHOD_POST,
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+
+    const json = await response.json().catch(() => null);
+
+    if (!response.ok) {
+      if (response.status === 409 || json?.conflict === true) {
+        return {
+          ok: false,
+          isConflict: true,
+          conflictData: json?.data || json,
+          error: json?.message || 'Item already exists in destination.',
+        };
+      }
+      return {
+        ok: false,
+        error: json?.error || `Server responded with HTTP ${response.status}`,
+      };
+    }
+
+    return {
+      ok: true,
+      data: json?.data || json,
+      message: json?.message || 'Item moved successfully',
+    };
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      return {
+        ok: false,
+        error: `Move request timed out (${timeoutMs / 1000}s).`,
+      };
+    }
+    return {
+      ok: false,
+      error: err.message || 'Error communicating with server.',
+    };
+  } finally {
+    if (timer) {
+      clearTimeout(timer);
+    }
+  }
+}
+
 export default {
   HEALTH_CHECK_API,
   VERIFY_COOKIES_API,
@@ -891,6 +1054,8 @@ export default {
   CREATE_FOLDER_API,
   RENAME_FOLDER_API,
   DELETE_FOLDER_API,
+  COPY_FOLDER_API,
+  MOVE_FOLDER_API,
   HTTP_METHOD_GET,
   HTTP_METHOD_POST,
   HTTP_METHOD_PATCH,
@@ -903,6 +1068,8 @@ export default {
   DEFAULT_CREATE_FOLDER_TIMEOUT_MS,
   DEFAULT_RENAME_FOLDER_TIMEOUT_MS,
   DEFAULT_DELETE_FOLDER_TIMEOUT_MS,
+  DEFAULT_COPY_FOLDER_TIMEOUT_MS,
+  DEFAULT_MOVE_FOLDER_TIMEOUT_MS,
   checkCoordinatorHealth,
   verifyCookiesApi,
   updateCookiesApi,
@@ -913,4 +1080,6 @@ export default {
   createFolderApi,
   renameFolderApi,
   deleteFolderApi,
+  copyFolderApi,
+  moveFolderApi,
 };

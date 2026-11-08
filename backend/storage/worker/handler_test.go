@@ -643,6 +643,9 @@ func TestHandlerFolderContentsMessage(t *testing.T) {
 	if res.TotalFolders != 1 || len(res.Folders) != 1 || res.Folders[0].Name != "SubDir" {
 		t.Fatalf("expected 1 folder SubDir, got %+v", res.Folders)
 	}
+	if res.Folders[0].ModTime.IsZero() {
+		t.Fatalf("expected non-zero ModTime for folder, got zero")
+	}
 
 	if res.TotalPictures != 1 || len(res.Pictures) != 1 || res.Pictures[0].Name != "photo.jpg" {
 		t.Fatalf("expected 1 picture photo.jpg, got %+v", res.Pictures)
@@ -873,5 +876,196 @@ func TestHandlerFolderDeleteMessage(t *testing.T) {
 
 	if len(sent) != 1 || sent[0].Error == nil || sent[0].Error.Code != "FOLDER_NOT_FOUND" {
 		t.Fatalf("expected FOLDER_NOT_FOUND, got %+v", sent)
+	}
+}
+
+func TestHandlerFolderCopyMessage(t *testing.T) {
+	tempDir := t.TempDir()
+	srcDir := filepath.Join(tempDir, "SourceFolder")
+	if err := os.Mkdir(srcDir, 0755); err != nil {
+		t.Fatalf("failed to create source folder: %v", err)
+	}
+	testFile := filepath.Join(srcDir, "sample.txt")
+	if err := os.WriteFile(testFile, []byte("hello world"), 0644); err != nil {
+		t.Fatalf("failed to create test file: %v", err)
+	}
+
+	destParent := filepath.Join(tempDir, "DestParent")
+	if err := os.Mkdir(destParent, 0755); err != nil {
+		t.Fatalf("failed to create dest parent folder: %v", err)
+	}
+
+	oldRoot := configs.DEFAULT_ROOT_PATH
+	configs.DEFAULT_ROOT_PATH = tempDir
+	defer func() { configs.DEFAULT_ROOT_PATH = oldRoot }()
+
+	h := NewHandler(nil, nil)
+
+	// 1. Successful copy
+	var sent []Message
+	payload, _ := json.Marshal(FolderCopyRequestPayload{
+		SrcDrive:  "HDD",
+		SrcPath:   "SourceFolder",
+		DestDrive: "HDD",
+		DestPath:  "DestParent",
+		Type:      "folder",
+	})
+	h.HandleFolderCopyMessage(Message{
+		Type:    FolderCopy,
+		TaskID:  "copy-task-1",
+		Payload: payload,
+	}, collect(&sent))
+
+	if len(sent) != 1 || sent[0].Type != FolderCopy {
+		t.Fatalf("expected 1 FolderCopy message, got %+v", sent)
+	}
+	if sent[0].Error != nil {
+		t.Fatalf("unexpected error: %+v", sent[0].Error)
+	}
+	res, ok := sent[0].Result.(FolderCopyResult)
+	if !ok || !res.Copied || res.SrcPath != "SourceFolder" {
+		t.Fatalf("expected FolderCopyResult with Copied true, got %+v", sent[0].Result)
+	}
+
+	copiedTarget := filepath.Join(destParent, "SourceFolder")
+	if _, err := os.Stat(copiedTarget); os.IsNotExist(err) {
+		t.Fatalf("expected copied folder to exist at %s, but got error: %v", copiedTarget, err)
+	}
+	copiedSample := filepath.Join(copiedTarget, "sample.txt")
+	if _, err := os.Stat(copiedSample); os.IsNotExist(err) {
+		t.Fatalf("expected copied sample.txt to exist, but got: %v", err)
+	}
+
+	// 2. Circular copy prevention
+	sent = nil
+	circPayload, _ := json.Marshal(FolderCopyRequestPayload{
+		SrcDrive:  "HDD",
+		SrcPath:   "SourceFolder",
+		DestDrive: "HDD",
+		DestPath:  "SourceFolder/Sub",
+		Type:      "folder",
+	})
+	h.HandleFolderCopyMessage(Message{
+		Type:    FolderCopy,
+		TaskID:  "copy-task-2",
+		Payload: circPayload,
+	}, collect(&sent))
+
+	if len(sent) != 1 || sent[0].Error == nil || sent[0].Error.Code != "CIRCULAR_COPY" {
+		t.Fatalf("expected CIRCULAR_COPY, got %+v", sent)
+	}
+
+	// 3. Source not found
+	sent = nil
+	notFoundPayload, _ := json.Marshal(FolderCopyRequestPayload{
+		SrcDrive:  "HDD",
+		SrcPath:   "NonExistentFolder",
+		DestDrive: "HDD",
+		DestPath:  "DestParent",
+		Type:      "folder",
+	})
+	h.HandleFolderCopyMessage(Message{
+		Type:    FolderCopy,
+		TaskID:  "copy-task-3",
+		Payload: notFoundPayload,
+	}, collect(&sent))
+
+	if len(sent) != 1 || sent[0].Error == nil || sent[0].Error.Code != "SOURCE_NOT_FOUND" {
+		t.Fatalf("expected SOURCE_NOT_FOUND, got %+v", sent)
+	}
+}
+
+func TestHandlerFolderMoveMessage(t *testing.T) {
+	tempDir := t.TempDir()
+	srcDir := filepath.Join(tempDir, "MoveSourceFolder")
+	if err := os.Mkdir(srcDir, 0755); err != nil {
+		t.Fatalf("failed to create source folder: %v", err)
+	}
+	testFile := filepath.Join(srcDir, "sample.txt")
+	if err := os.WriteFile(testFile, []byte("hello move"), 0644); err != nil {
+		t.Fatalf("failed to create test file: %v", err)
+	}
+
+	destParent := filepath.Join(tempDir, "MoveDestParent")
+	if err := os.Mkdir(destParent, 0755); err != nil {
+		t.Fatalf("failed to create dest parent folder: %v", err)
+	}
+
+	oldRoot := configs.DEFAULT_ROOT_PATH
+	configs.DEFAULT_ROOT_PATH = tempDir
+	defer func() { configs.DEFAULT_ROOT_PATH = oldRoot }()
+
+	h := NewHandler(nil, nil)
+
+	// 1. Successful move
+	var sent []Message
+	payload, _ := json.Marshal(FolderMoveRequestPayload{
+		SrcDrive:  "HDD",
+		SrcPath:   "MoveSourceFolder",
+		DestDrive: "HDD",
+		DestPath:  "MoveDestParent",
+		Type:      "folder",
+	})
+	h.HandleFolderMoveMessage(Message{
+		Type:    FolderMove,
+		TaskID:  "move-task-1",
+		Payload: payload,
+	}, collect(&sent))
+
+	if len(sent) != 1 || sent[0].Type != FolderMove {
+		t.Fatalf("expected 1 FolderMove message, got %+v", sent)
+	}
+	if sent[0].Error != nil {
+		t.Fatalf("unexpected error: %+v", sent[0].Error)
+	}
+	res, ok := sent[0].Result.(FolderMoveResult)
+	if !ok || !res.Moved || res.SrcPath != "MoveSourceFolder" {
+		t.Fatalf("expected FolderMoveResult with Moved true, got %+v", sent[0].Result)
+	}
+
+	movedTarget := filepath.Join(destParent, "MoveSourceFolder")
+	if _, err := os.Stat(movedTarget); os.IsNotExist(err) {
+		t.Fatalf("expected moved folder to exist at %s, but got error: %v", movedTarget, err)
+	}
+	if _, err := os.Stat(srcDir); !os.IsNotExist(err) {
+		t.Fatalf("expected original source folder to be gone, but it still exists: %s", srcDir)
+	}
+
+	// 2. Circular move prevention
+	sent = nil
+	circPayload, _ := json.Marshal(FolderMoveRequestPayload{
+		SrcDrive:  "HDD",
+		SrcPath:   "MoveDestParent/MoveSourceFolder",
+		DestDrive: "HDD",
+		DestPath:  "MoveDestParent/MoveSourceFolder/Sub",
+		Type:      "folder",
+	})
+	h.HandleFolderMoveMessage(Message{
+		Type:    FolderMove,
+		TaskID:  "move-task-2",
+		Payload: circPayload,
+	}, collect(&sent))
+
+	if len(sent) != 1 || sent[0].Error == nil || sent[0].Error.Code != "CIRCULAR_MOVE" {
+		t.Fatalf("expected CIRCULAR_MOVE, got %+v", sent)
+	}
+
+	// 3. Same location prevention
+	sent = nil
+	samePayload, _ := json.Marshal(FolderMoveRequestPayload{
+		SrcDrive:  "HDD",
+		SrcPath:   "MoveDestParent/MoveSourceFolder",
+		DestDrive: "HDD",
+		DestPath:  "MoveDestParent",
+		Type:      "folder",
+	})
+	h.HandleFolderMoveMessage(Message{
+		Type:    FolderMove,
+		TaskID:  "move-task-3",
+		Payload: samePayload,
+	}, collect(&sent))
+
+	if len(sent) != 1 || sent[0].Error == nil || sent[0].Error.Code != "SAME_LOCATION" {
+		t.Fatalf("expected SAME_LOCATION, got %+v", sent)
 	}
 }

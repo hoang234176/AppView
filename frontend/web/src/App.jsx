@@ -2,14 +2,7 @@ import { useEffect } from 'react';
 import useLayout from './hooks/useLayout';
 import SidebarLayout from './components/layouts/SidebarLayout/SidebarLayout';
 import MainLayout from './components/layouts/MainLayout/MainLayout';
-import NotificationLayout from './components/layouts/NotificationLayout/NotificationLayout';
-import ServerConnectionModal from './components/layouts/ServerConnectionModal/ServerConnectionModal';
-import NewFolderModal from './components/layouts/NewFolderModal/NewFolderModal';
-import RenameModal from './components/layouts/RenameModal/RenameModal';
-import GetInfoModal from './components/layouts/GetInfoModal/GetInfoModal';
-import DeleteFolderModal from './components/layouts/DeleteFolderModal/DeleteFolderModal';
-import FolderContextMenu from './components/common/FolderContextMenu/FolderContextMenu';
-import InitialLoadingOverlay from './components/common/InitialLoadingOverlay/InitialLoadingOverlay';
+import OverlayLayout from './components/layouts/OverlayLayout/OverlayLayout';
 
 function App() {
   const { openGetInfo } = useLayout();
@@ -46,14 +39,7 @@ function App() {
     <div className="w-full h-full flex overflow-hidden bg-white text-gray-900 dark:bg-[#1f1f1f] dark:text-white">
       <SidebarLayout />
       <MainLayout />
-      <ServerConnectionModal />
-      <NotificationLayout />
-      <NewFolderModal />
-      <RenameModal />
-      <GetInfoModal />
-      <DeleteFolderModal />
-      <FolderContextMenu />
-      <InitialLoadingOverlay />
+      <OverlayLayout />
     </div>
   );
 }

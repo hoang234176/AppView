@@ -14,6 +14,7 @@ function SidebarBrand() {
   const handleSettingClick = () => {
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current);
+      hideContentLoading();
     }
 
     // Toggle đóng Settings với hiệu ứng mượt mà
@@ -42,9 +43,10 @@ function SidebarBrand() {
     return () => {
       if (timeoutRef.current) {
         clearTimeout(timeoutRef.current);
+        hideContentLoading();
       }
     };
-  }, []);
+  }, [hideContentLoading]);
 
   return (
     <div className="sidebar-brand">

@@ -38,12 +38,80 @@
 }
 
 .media-card__folder-wrapper {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   width: 100%;
   height: 100%;
   pointer-events: none;
+}
+
+.media-card__folder-icon-container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  transition: opacity 0.3s ease;
+}
+
+/* Thư mục mờ khi đang trong tiến trình copy */
+.media-card__folder-icon-container--copying {
+  opacity: 0.55;
+}
+
+/* Thanh loading ngang ở giữa icon thư mục và hơi lệch xuống dưới */
+.media-card__copy-progress {
+  position: absolute;
+  top: 60%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 68px;
+  height: 5px;
+  background-color: rgba(0, 0, 0, 0.12);
+  border-radius: 9999px;
+  overflow: hidden;
+  z-index: 10;
+  pointer-events: none;
+}
+
+:is(.dark, :root.dark) .media-card__copy-progress {
+  background-color: rgba(255, 255, 255, 0.15);
+}
+
+.media-card__copy-progress-bar {
+  height: 100%;
+  background-color: #64748b;
+  opacity: 0.8;
+  border-radius: 9999px;
+  transition: width 0.3s ease;
+}
+
+:is(.dark, :root.dark) .media-card__copy-progress-bar {
+  background-color: #94a3b8;
+  opacity: 0.8;
+}
+
+.media-card__copy-progress-bar--indeterminate {
+  width: 100%;
+  background: linear-gradient(90deg, #64748b 0%, #94a3b8 50%, #64748b 100%);
+  background-size: 200% 100%;
+  animation: media-card-shimmer 1.5s linear infinite;
+}
+
+:is(.dark, :root.dark) .media-card__copy-progress-bar--indeterminate {
+  background: linear-gradient(90deg, #94a3b8 0%, #cbd5e1 50%, #94a3b8 100%);
+  background-size: 200% 100%;
+}
+
+@keyframes media-card-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
 }
 
 /* Ảnh & Video luôn co gọn vừa khít khuôn 132px, giữ nguyên tỷ lệ gốc */
@@ -205,6 +273,11 @@
   text-shadow: none;
 }
 
+/* Tên file/thư mục mờ nhẹ khi đang trong tiến trình copy */
+.media-card--copying .media-card__name {
+  opacity: 0.55;
+}
+
 /* ==========================================================================
    Trạng thái được chọn (Selected State - Khối chọn mờ)
    ========================================================================== */
@@ -237,4 +310,8 @@
     opacity: 1;
     transform: scale(1);
   }
+}
+
+.media-card--cut {
+  opacity: 0.5;
 }

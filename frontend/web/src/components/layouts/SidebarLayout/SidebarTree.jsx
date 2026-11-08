@@ -2,9 +2,11 @@ import { useState, useMemo, memo, useRef, useCallback, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import './SidebarTree.css';
 import useFolderTree from '../../../hooks/useFolderTree';
+import useLayout from '../../../hooks/useLayout';
 import Loading from '../../common/Loading/Loading';
 import FolderIcon from '../../../assets/icons/FolderIcon';
 import FolderOpenIcon from '../../../assets/icons/FolderOpenIcon';
+import CircularCopyProgressIcon from '../../../assets/icons/CircularCopyProgressIcon';
 import TreeChevronIcon from '../../../assets/icons/TreeChevronIcon';
 import ArrowUpIcon from '../../../assets/icons/ArrowUpIcon';
 import ArrowDownIcon from '../../../assets/icons/ArrowDownIcon';
@@ -25,13 +27,78 @@ function findFolderName(items, targetId) {
   return null;
 }
 
+// Helper gắn thư mục đang sao chép vào đúng vị trí trên cây
+function attachCopyingFolders(nodes, copyingList) {
+  if (!Array.isArray(copyingList) || copyingList.length === 0) return nodes;
+
+  function attachRecursive(currentNodes, currentParentPath = '') {
+    // 1. Lọc các mục đang copy có đích đến là cấp thư mục hiện tại
+    const copyingForThisLevel = copyingList.filter((c) => {
+      const cDest = String(c.destPath || '').trim().replace(/^\/+|\/+$/g, '');
+      return cDest === currentParentPath;
+    });
+
+    const copyingByName = new Map(copyingForThisLevel.map((c) => [c.name, c]));
+    const copyingByPath = new Map(copyingForThisLevel.map((c) => [c.path, c]));
+
+    // 2. Map qua các node hiện có ở cấp này
+    const updatedNodes = (Array.isArray(currentNodes) ? currentNodes : []).map((node) => {
+      const cleanNodePath = String(node.path || '').trim().replace(/^\/+|\/+$/g, '');
+      // Luôn luôn duyệt đệ quy vào trong cấp con, kể cả khi thư mục ban đầu đang rỗng (node.children là null/undefined)
+      const nodeChildren = attachRecursive(node.children || [], cleanNodePath);
+
+      // Node thật này trùng đường dẫn hoặc tên với mục con đang copy
+      // (ví dụ khi API nạp ngầm tải về thư mục mới từ ổ đĩa trong lúc tiến trình copy vẫn còn đang chạy)
+      const directMatch = copyingByPath.get(cleanNodePath) || copyingByName.get(node.name);
+
+      return {
+        ...node,
+        isCopying: directMatch ? true : node.isCopying,
+        copyProgress: directMatch ? (typeof directMatch.copyProgress === 'number' ? directMatch.copyProgress : directMatch.progress) : node.copyProgress,
+        children: nodeChildren,
+      };
+    });
+
+    // 3. Với các mục đang copy là THƯ MỤC có đích đến là cấp này mà chưa có trong updatedNodes, tạo node mới thêm vào cấp này
+    const existingNames = new Set(updatedNodes.map((n) => n.name));
+    const existingPaths = new Set(updatedNodes.map((n) => n.path));
+    const newCopying = copyingForThisLevel
+      .filter((c) => (c.type || 'folder') === 'folder' && !existingNames.has(c.name) && !existingPaths.has(c.path))
+      .map((c) => ({
+        id: c.key || c.id,
+        name: c.name,
+        path: c.path,
+        isCopying: true,
+        copyProgress: typeof c.copyProgress === 'number' ? c.copyProgress : c.progress,
+        children: [],
+      }));
+
+    // 4. Sắp xếp tự nhiên theo tên bảng chữ cái
+    return [...updatedNodes, ...newCopying].sort((a, b) =>
+      (a.name || '').localeCompare(b.name || '', undefined, { numeric: true, sensitivity: 'base' })
+    );
+  }
+
+  return attachRecursive(nodes, '');
+}
+
 // Component đệ quy hiển thị từng mục thư mục ở mọi cấp
-function TreeItem({ item, level = 1, expandedIds, selectedId, contextFolderId, onToggle, onSelect, onContextMenuFolder }) {
+function TreeItem({ item, level = 1, expandedIds, selectedId, contextFolderId, onToggle, onSelect, onContextMenuFolder, drive = 'HDD', cutItem = null }) {
   const hasChildren = item.children && item.children.length > 0;
   const itemId = item.id || item.path;
   const isExpanded = expandedIds.has(itemId);
   const isSelected = selectedId === itemId;
   const isContextActive = contextFolderId === itemId && !isSelected;
+  const cleanItemPath = String(item.path || '').trim().replace(/^\/+|\/+$/g, '');
+  const cleanCutPath = String(cutItem?.path || '').trim().replace(/^\/+|\/+$/g, '');
+  const normDrive = (drive || 'HDD').toUpperCase() === 'DRIVE-1' ? 'HDD' : ((drive || 'HDD').toUpperCase() === 'DRIVE-2' ? 'SSD' : (drive || 'HDD').toUpperCase());
+  const normCutDrive = String(cutItem?.drive || normDrive).toUpperCase() === 'DRIVE-1' ? 'HDD' : (String(cutItem?.drive || normDrive).toUpperCase() === 'DRIVE-2' ? 'SSD' : String(cutItem?.drive || normDrive).toUpperCase());
+
+  const isCut = Boolean(
+    cutItem &&
+    cleanCutPath === cleanItemPath &&
+    normCutDrive === normDrive
+  );
   const itemStyle = level > 1 ? { paddingLeft: `${6 + (level - 1) * 28}px` } : undefined;
 
   const handleContextMenu = (e) => {
@@ -51,6 +118,7 @@ function TreeItem({ item, level = 1, expandedIds, selectedId, contextFolderId, o
             name: item.name,
             path: item.path,
             type: 'folder',
+            drive: item.drive || drive,
           },
         },
       })
@@ -62,7 +130,9 @@ function TreeItem({ item, level = 1, expandedIds, selectedId, contextFolderId, o
       <div
         className={`sidebar-tree__item ${level > 1 ? 'sidebar-tree__item--sub' : ''} ${
           isSelected ? 'sidebar-tree__item--selected' : ''
-        } ${isContextActive ? 'sidebar-tree__item--context-active' : ''}`}
+        } ${isContextActive ? 'sidebar-tree__item--context-active' : ''} ${
+          item.isCopying ? 'sidebar-tree__item--copying' : ''
+        } ${isCut ? 'sidebar-tree__item--cut' : ''}`}
         style={itemStyle}
         data-tree-id={itemId}
         onClick={() => onSelect(itemId, hasChildren)}
@@ -85,9 +155,11 @@ function TreeItem({ item, level = 1, expandedIds, selectedId, contextFolderId, o
 
         {/* Icon Thư mục */}
         <div
-          className={`sidebar-tree__icon ${level > 1 ? 'sidebar-tree__icon--sub' : ''}`}
+          className={`sidebar-tree__icon ${level > 1 ? 'sidebar-tree__icon--sub' : ''} ${item.isCopying ? 'sidebar-tree__icon--copying' : ''}`}
         >
-          {isExpanded ? (
+          {item.isCopying ? (
+            <CircularCopyProgressIcon progress={item.copyProgress} />
+          ) : isExpanded ? (
             <FolderOpenIcon />
           ) : (
             <FolderIcon />
@@ -97,8 +169,8 @@ function TreeItem({ item, level = 1, expandedIds, selectedId, contextFolderId, o
         {/* Tên Thư mục */}
         <span className="sidebar-tree__name">{item.name}</span>
 
-        {/* Badge số lượng thư mục con */}
-        {hasChildren && (
+        {/* Badge số lượng thư mục con (ẩn khi đang copy) */}
+        {hasChildren && !item.isCopying && (
           <span className="sidebar-tree__badge">{item.children.length}</span>
         )}
       </div>
@@ -117,6 +189,8 @@ function TreeItem({ item, level = 1, expandedIds, selectedId, contextFolderId, o
               onToggle={onToggle}
               onSelect={onSelect}
               onContextMenuFolder={onContextMenuFolder}
+              drive={drive}
+              cutItem={cutItem}
             />
           ))}
         </div>
@@ -129,12 +203,44 @@ function SidebarTree({ activeDriveId = 'drive-1', isLoading = false }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { folders, normalizedDriveId, isFetchingTree } = useFolderTree(activeDriveId);
+  const { activeCopyingJobs, copiedItem } = useLayout();
   const scrollContainerRef = useRef(null);
   const [floatingDirection, setFloatingDirection] = useState(null); // 'above' | 'below' | null
 
   // Trạng thái mở rộng và chọn thư mục
   const [expandedIds, setExpandedIds] = useState(() => new Set());
   const [selectedId, setSelectedId] = useState(null);
+
+  // Lọc các tác vụ đang copy trên cây thư mục từ activeCopyingJobs của Backend/Worker (Single Source of Truth)
+  const copyingFolders = useMemo(() => {
+    const normCurrent = normalizedDriveId === 'drive-1' ? 'HDD' : (normalizedDriveId === 'drive-2' ? 'SSD' : String(normalizedDriveId || 'HDD').toUpperCase());
+    return (activeCopyingJobs || []).filter((j) => {
+      const normDest = j.destDrive === 'drive-1' ? 'HDD' : (j.destDrive === 'drive-2' ? 'SSD' : String(j.destDrive || 'HDD').toUpperCase());
+      return normDest === normCurrent && (j.type || 'folder') === 'folder';
+    });
+  }, [activeCopyingJobs, normalizedDriveId]);
+
+  // Tập hợp các ID thư mục cha tự động mở rộng khi có thư mục con đang copy (Pure Derived State)
+  const effectiveExpandedIds = useMemo(() => {
+    if (!copyingFolders || copyingFolders.length === 0) return expandedIds;
+    const toExpand = new Set(expandedIds);
+    copyingFolders.forEach((f) => {
+      const cleanDest = String(f.destPath || '').trim().replace(/^\/+|\/+$/g, '');
+      if (cleanDest) {
+        const segments = cleanDest.split('/').filter(Boolean);
+        let curr = '';
+        for (const seg of segments) {
+          curr = curr ? `${curr}/${seg}` : seg;
+          toExpand.add(curr);
+        }
+      }
+    });
+    return toExpand;
+  }, [expandedIds, copyingFolders]);
+
+  const displayFolders = useMemo(() => {
+    return attachCopyingFolders(folders, copyingFolders);
+  }, [folders, copyingFolders]);
 
   // Đồng bộ trạng thái chọn và mở rộng thư mục từ URL ?path=...
   useEffect(() => {
@@ -198,8 +304,10 @@ function SidebarTree({ activeDriveId = 'drive-1', isLoading = false }) {
     };
 
     window.addEventListener('folder-renamed', handleFolderRenamed);
+    window.addEventListener('folder-moved', handleFolderRenamed);
     return () => {
       window.removeEventListener('folder-renamed', handleFolderRenamed);
+      window.removeEventListener('folder-moved', handleFolderRenamed);
     };
   }, [normalizedDriveId, selectedId, navigate]);
 
@@ -402,17 +510,19 @@ function SidebarTree({ activeDriveId = 'drive-1', isLoading = false }) {
         onScroll={checkVisibility}
       >
         <div className="sidebar-tree__list">
-          {folders.map(folder => (
+          {displayFolders.map(folder => (
             <TreeItem
               key={folder.id || folder.path}
               item={folder}
               level={1}
-              expandedIds={expandedIds}
+              expandedIds={effectiveExpandedIds}
               selectedId={selectedId}
               contextFolderId={contextFolderId}
               onToggle={toggleExpand}
               onSelect={handleSelect}
               onContextMenuFolder={handleContextMenuFolder}
+              drive={normalizedDriveId}
+              cutItem={copiedItem?.mode === 'cut' ? copiedItem : null}
             />
           ))}
         </div>

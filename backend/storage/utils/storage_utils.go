@@ -573,10 +573,15 @@ func GetSubFolders(baseDir string, targetRelPath string) ([]*models.FolderItem, 
 			continue
 		}
 		itemRelPath := filepath.ToSlash(filepath.Join(targetRelPath, entry.Name()))
+		var modTime time.Time
+		if info, err := entry.Info(); err == nil {
+			modTime = info.ModTime()
+		}
 		folders = append(folders, &models.FolderItem{
-			Name: entry.Name(),
-			Path: itemRelPath,
-			Type: "folder",
+			Name:    entry.Name(),
+			Path:    itemRelPath,
+			Type:    "folder",
+			ModTime: modTime,
 		})
 	}
 	LogInfo("[STORAGE SERVICE] Tìm thấy %d thư mục con tại %s", len(folders), targetRelPath)
@@ -585,7 +590,7 @@ func GetSubFolders(baseDir string, targetRelPath string) ([]*models.FolderItem, 
 
 // ScanFolderMediaInfo scans the directory to retrieve up to maxPreviews preview paths.
 // It stops early as soon as maxPreviews preview files are found.
-// If the immediate folder has no media files, it checks immediate subdirectories (depth=2) for preview images.
+// It checks only immediate media files in this folder (depth=1) without recursing into subdirectories.
 func ScanFolderMediaInfo(fullDir string, relPrefix string, maxPreviews int) (previews []string, pictureCount int, videoCount int) {
 	entries, err := os.ReadDir(fullDir)
 	if err != nil {
@@ -599,36 +604,6 @@ func ScanFolderMediaInfo(fullDir string, relPrefix string, maxPreviews int) (pre
 		if IsImageFile(entry.Name()) || IsVideoFile(entry.Name()) {
 			itemRelPath := filepath.ToSlash(filepath.Join(relPrefix, entry.Name()))
 			previews = append(previews, itemRelPath)
-			if len(previews) >= maxPreviews {
-				break
-			}
-		}
-	}
-
-	// If no direct media files were found in this directory, check immediate subdirectories for preview images
-	if len(previews) < maxPreviews {
-		for _, entry := range entries {
-			if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") || strings.HasPrefix(entry.Name(), "$") {
-				continue
-			}
-			subFullDir := filepath.Join(fullDir, entry.Name())
-			subRelPrefix := filepath.ToSlash(filepath.Join(relPrefix, entry.Name()))
-			subEntries, subErr := os.ReadDir(subFullDir)
-			if subErr != nil {
-				continue
-			}
-			for _, subEntry := range subEntries {
-				if subEntry.IsDir() || strings.HasPrefix(subEntry.Name(), ".") {
-					continue
-				}
-				if IsImageFile(subEntry.Name()) || IsVideoFile(subEntry.Name()) {
-					itemRelPath := filepath.ToSlash(filepath.Join(subRelPrefix, subEntry.Name()))
-					previews = append(previews, itemRelPath)
-					if len(previews) >= maxPreviews {
-						break
-					}
-				}
-			}
 			if len(previews) >= maxPreviews {
 				break
 			}
@@ -675,6 +650,14 @@ func PopulateFolderPreviews(drive, baseDir string, folders []*models.FolderItem,
 			if len(meta.Previews) > 0 {
 				allExist := true
 				for _, p := range meta.Previews {
+					pDir := filepath.ToSlash(filepath.Dir(p))
+					if pDir == "." {
+						pDir = ""
+					}
+					if pDir != cleanPath {
+						allExist = false
+						break
+					}
 					fullFilePath := filepath.Join(baseDir, filepath.FromSlash(p))
 					if fi, err := os.Stat(fullFilePath); err != nil || fi.IsDir() {
 						allExist = false
@@ -686,9 +669,12 @@ func PopulateFolderPreviews(drive, baseDir string, folders []*models.FolderItem,
 					isCacheValid = true
 				}
 			} else if !meta.HasImages {
-				// Empty folder or no media files, valid cached state
-				previewPaths = []string{}
-				isCacheValid = true
+				// Xác thực nhanh xem thư mục có thật sự không có ảnh/video nào không
+				scanPreviews, _, _ := ScanFolderMediaInfo(filepath.Join(baseDir, f.Path), f.Path, 2)
+				if len(scanPreviews) == 0 {
+					previewPaths = []string{}
+					isCacheValid = true
+				}
 			}
 		}
 

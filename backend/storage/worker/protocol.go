@@ -34,6 +34,8 @@ const (
 	FolderCreate       = "folder.create"
 	FolderRename       = "folder.rename"
 	FolderDelete       = "folder.delete"
+	FolderCopy         = "folder.copy"
+	FolderMove         = "folder.move"
 	BatchJobProgressMessage = "batch_job_progress"
 
 	CapabilityDownloadFile = "download_file"
@@ -224,4 +226,46 @@ type FolderDeleteResult struct {
 	Drive   string `json:"drive"`
 	Path    string `json:"path"`
 	Deleted bool   `json:"deleted"`
+}
+
+type FolderCopyRequestPayload struct {
+	SrcDrive   string `json:"src_drive"`
+	SrcPath    string `json:"src_path"`
+	DestDrive  string `json:"dest_drive"`
+	DestPath   string `json:"dest_path"`
+	Type       string `json:"type,omitempty"`
+	Resolution string `json:"resolution,omitempty"`
+}
+
+type FolderCopyResult struct {
+	SrcDrive     string `json:"src_drive"`
+	SrcPath      string `json:"src_path"`
+	DestDrive    string `json:"dest_drive"`
+	DestPath     string `json:"dest_path"`
+	NewPath      string `json:"new_path,omitempty"`
+	NewName      string `json:"new_name,omitempty"`
+	Copied       bool   `json:"copied"`
+	Conflict     bool   `json:"conflict,omitempty"`
+	ConflictItem string `json:"conflict_item,omitempty"`
+}
+
+type FolderMoveRequestPayload struct {
+	SrcDrive   string `json:"src_drive"`
+	SrcPath    string `json:"src_path"`
+	DestDrive  string `json:"dest_drive"`
+	DestPath   string `json:"dest_path"`
+	Type       string `json:"type,omitempty"`
+	Resolution string `json:"resolution,omitempty"`
+}
+
+type FolderMoveResult struct {
+	SrcDrive     string `json:"src_drive"`
+	SrcPath      string `json:"src_path"`
+	DestDrive    string `json:"dest_drive"`
+	DestPath     string `json:"dest_path"`
+	NewPath      string `json:"new_path,omitempty"`
+	NewName      string `json:"new_name,omitempty"`
+	Moved        bool   `json:"moved"`
+	Conflict     bool   `json:"conflict,omitempty"`
+	ConflictItem string `json:"conflict_item,omitempty"`
 }

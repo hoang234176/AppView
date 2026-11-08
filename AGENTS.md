@@ -13,7 +13,10 @@ If docs and implementation disagree, inspect the relevant code and report the di
 
 - Make the smallest required change.
 - Do not perform unrelated refactors.
+- **Tuyệt đối không được tự ý thay đổi bất cứ thứ gì khi người dùng chưa cho phép rõ ràng.**
 - Không tự ý thêm hoặc tăng `padding` hay `margin` vào bất kỳ thành phần nào nếu người dùng không yêu cầu hoặc chưa cho phép rõ ràng.
+- **Sau mỗi lần trả lời, luôn hiển thị các file/dữ liệu rác (artifacts, logs, scratch files, file tạm, v.v.) được sinh ra trong quá trình thực hiện để người dùng kiểm tra thông tin; tuyệt đối không tự ý xóa các rác này.**
+- **Trong mỗi phiên làm việc, tất cả các file log và dữ liệu rác sinh ra (artifacts, task logs, scratch files, file tạm, build artifacts, v.v.) phải được lưu lại đầy đủ danh sách đường dẫn vào file `~/Desktop/agy --conversation=<conversation-id>.txt` để sau khi hoàn thành người dùng sẽ dọn dẹp một lần; tuyệt đối không tự ý xóa các rác này.**
 - Preserve public API contracts unless explicitly asked for a breaking change.
 - Prefer backward-compatible changes.
 - Avoid unnecessary dependencies.
@@ -37,6 +40,7 @@ Frontend Web / Mobile
 - **Storage** (`download_file`) owns all local filesystem/media operations, including cookie files on disk (`~/.tmp-appview/cookies/`).
 - **Cookie storage boundary**: Download worker MUST NOT read or write cookie files directly on disk. It must query/save cookies through Coordinator RPC (`cookie.get` / `cookie.save`), which delegates to Storage worker.
 - New normal download flows go through Coordinator `POST /api/v1/download`.
+- **Coordinator Worker RPC Handling Invariant (User Mandatory Rule)**: Every RPC request dispatched by Coordinator to workers (e.g. `folder.copy`, `folder.create`, `folder.rename`, `folder.delete`, `cookie.get`, `session.get`) MUST have its response message type registered in `handleMessage` (`backend/coordinator/internal/websocket/server.go`) to resolve the pending RPC (`ResolveRPC`). Never omit response types, preventing worker message rejection (`unsupported message type`) and indefinite HTTP hanging.
 - DO NOT send raw media/file payload bytes through worker WebSockets.
 - DO NOT add new direct frontend → Download worker paths for normal downloads.
 

@@ -27,6 +27,8 @@ type BatchJobProgressEvent struct {
 	DestDrive   string    `json:"dest_drive"`
 	DestFolder  string    `json:"dest_folder"`
 	SourceName  string    `json:"source_name,omitempty"`
+	TargetName  string    `json:"target_name,omitempty"`
+	ItemType    string    `json:"item_type,omitempty"`
 	Status      string    `json:"status"` // "running", "completed", "failed"
 	Percent     int       `json:"percent"`
 	TotalBytes  int64     `json:"total_bytes"`

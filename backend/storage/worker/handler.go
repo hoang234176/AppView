@@ -13,6 +13,7 @@ import (
 
 	pythonapi "backend/api/python"
 	"backend/configs"
+	copyop "backend/copy"
 	"backend/cookies"
 	"backend/events"
 	"backend/media_download/facebook"
@@ -2217,11 +2218,7 @@ func (h *Handler) HandleFolderStatsMessage(msg Message, send SendFunc) {
 					rel, _ := filepath.Rel(rootPath, p)
 					relSlash := filepath.ToSlash(rel)
 					if relSlash != "." && relSlash != "" {
-						_ = metadata.UpsertFolderMeta(&metadata.FolderMeta{
-							Drive:     req.Drive,
-							Folder:    relSlash,
-							UpdatedAt: time.Now(),
-						})
+						// Do not overwrite folder_meta with empty previews during recursive stats calculation
 					}
 					return nil
 				}
@@ -2566,6 +2563,459 @@ func (h *Handler) HandleFolderDeleteMessage(msg Message, send SendFunc) {
 			Drive:   targetDrive,
 			Path:    targetRelPath,
 			Deleted: true,
+		},
+	})
+}
+
+func (h *Handler) HandleFolderCopyMessage(msg Message, send SendFunc) {
+	defer func() {
+		if r := recover(); r != nil {
+			_ = send(Message{
+				Type:   FolderCopy,
+				TaskID: msg.TaskID,
+				Error:  &ErrorPayload{Code: "INTERNAL_PANIC", Message: fmt.Sprintf("panic recovered: %v", r)},
+			})
+		}
+	}()
+
+	var req FolderCopyRequestPayload
+	if len(msg.Payload) > 0 {
+		_ = json.Unmarshal(msg.Payload, &req)
+	}
+
+	srcRelPath := filepath.ToSlash(filepath.Clean(strings.TrimSpace(req.SrcPath)))
+	if srcRelPath == "." || srcRelPath == "/" || srcRelPath == "" {
+		_ = send(Message{
+			Type:   FolderCopy,
+			TaskID: msg.TaskID,
+			Error:  &ErrorPayload{Code: "INVALID_PATH", Message: "Cannot copy root drive directory"},
+		})
+		return
+	}
+
+	srcDrive := strings.TrimSpace(req.SrcDrive)
+	if srcDrive == "" {
+		srcDrive = "HDD"
+	}
+	destDrive := strings.TrimSpace(req.DestDrive)
+	if destDrive == "" {
+		destDrive = srcDrive
+	}
+
+	destRelFolder := filepath.ToSlash(filepath.Clean(strings.TrimSpace(req.DestPath)))
+	if destRelFolder == "." || destRelFolder == "/" {
+		destRelFolder = ""
+	}
+
+	srcRoot := configs.ResolveDriveRoot(srcDrive)
+	destRoot := configs.ResolveDriveRoot(destDrive)
+	srcDriveCanonical := configs.FindDriveForPath(srcRoot).ID
+	destDriveCanonical := configs.FindDriveForPath(destRoot).ID
+
+	fullSrc := filepath.Join(srcRoot, srcRelPath)
+	info, err := os.Stat(fullSrc)
+	if err != nil {
+		code := "ITEM_NOT_FOUND"
+		if errors.Is(err, os.ErrNotExist) {
+			code = "SOURCE_NOT_FOUND"
+		}
+		_ = send(Message{
+			Type:   FolderCopy,
+			TaskID: msg.TaskID,
+			Error:  &ErrorPayload{Code: code, Message: err.Error()},
+		})
+		return
+	}
+
+	// Prevent copying a folder into itself or its own subfolder
+	if info.IsDir() && strings.EqualFold(srcDrive, destDrive) {
+		cleanSrcSlash := strings.Trim(srcRelPath, "/")
+		cleanDestSlash := strings.Trim(destRelFolder, "/")
+		if cleanDestSlash == cleanSrcSlash || strings.HasPrefix(cleanDestSlash, cleanSrcSlash+"/") {
+			_ = send(Message{
+				Type:   FolderCopy,
+				TaskID: msg.TaskID,
+				Error:  &ErrorPayload{Code: "CIRCULAR_COPY", Message: "Cannot copy a folder into itself or its subfolder"},
+			})
+			return
+		}
+	}
+
+	itemType := req.Type
+	if itemType == "" {
+		if info.IsDir() {
+			itemType = "folder"
+		} else {
+			itemType = "file"
+		}
+	}
+
+	if itemType == "folder" {
+		res, err := copyop.ExecuteCopyFolder(copyop.FolderCopyParams{
+			SrcDrive:      srcDrive,
+			SrcRelPath:    srcRelPath,
+			DestDrive:     destDrive,
+			DestRelFolder: destRelFolder,
+			Resolution:    req.Resolution,
+			TaskID:        msg.TaskID,
+		})
+		if err != nil {
+			code := "COPY_FAILED"
+			if strings.Contains(err.Error(), "CIRCULAR_COPY") {
+				code = "CIRCULAR_COPY"
+			}
+			_ = send(Message{
+				Type:   FolderCopy,
+				TaskID: msg.TaskID,
+				Error:  &ErrorPayload{Code: code, Message: err.Error()},
+			})
+			return
+		}
+
+		_ = send(Message{
+			Type:   FolderCopy,
+			TaskID: msg.TaskID,
+			Result: FolderCopyResult{
+				SrcDrive:     res.SrcDrive,
+				SrcPath:      res.SrcPath,
+				DestDrive:    res.DestDrive,
+				DestPath:     res.DestPath,
+				NewPath:      res.NewPath,
+				NewName:      res.NewName,
+				Copied:       res.Copied,
+				Conflict:     res.Conflict,
+				ConflictItem: res.ConflictItem,
+			},
+		})
+		return
+	}
+
+	item := utils.BatchItem{
+		Type:       itemType,
+		Path:       srcRelPath,
+		Resolution: "keep_both", // Non-destructive copy
+	}
+
+	totalBytes := utils.CalculateTotalBytes(srcRoot, []utils.BatchItem{item})
+	if totalBytes <= 0 {
+		totalBytes = 1
+	}
+
+	jobID := fmt.Sprintf("copy-%s-%d", msg.TaskID, time.Now().UnixNano())
+	var lastReportTime time.Time
+	var lastPercent int = -1
+
+	onProgress := func(copiedBytes int64, currentFile string) {
+		now := time.Now()
+		percent := int((float64(copiedBytes) / float64(totalBytes)) * 100)
+		if percent > 100 {
+			percent = 100
+		}
+		if percent < 0 {
+			percent = 0
+		}
+		if percent != lastPercent && (now.Sub(lastReportTime) >= 50*time.Millisecond || percent == 100 || percent == 0) {
+			lastReportTime = now
+			lastPercent = percent
+			_ = events.PublishBatchProgress(events.BatchJobProgressEvent{
+				ID:          jobID,
+				Action:      "copy",
+				SrcDrive:    srcDrive,
+				DestDrive:   destDrive,
+				DestFolder:  destRelFolder,
+				SourceName:  filepath.Base(srcRelPath),
+				Status:      "running",
+				Percent:     percent,
+				TotalBytes:  totalBytes,
+				CopiedBytes: copiedBytes,
+				CurrentFile: currentFile,
+				Message:     fmt.Sprintf("Copying %s (%d%%)", filepath.Base(srcRelPath), percent),
+				UpdatedAt:   now,
+			})
+		}
+	}
+
+	// Phát tiến trình khởi đầu 0%
+	onProgress(0, filepath.Base(srcRelPath))
+
+	isSameDrive := strings.EqualFold(filepath.Clean(srcRoot), filepath.Clean(destRoot))
+	if isSameDrive {
+		err = utils.ExecuteBatchSameDrive(srcRoot, []utils.BatchItem{item}, destRelFolder, "copy", onProgress)
+	} else {
+		err = utils.ExecuteBatchCrossDrive(srcRoot, destRoot, []utils.BatchItem{item}, destRelFolder, "copy", onProgress)
+	}
+
+	if err != nil {
+		_ = events.PublishBatchProgress(events.BatchJobProgressEvent{
+			ID:          jobID,
+			Action:      "copy",
+			SrcDrive:    srcDrive,
+			DestDrive:   destDrive,
+			DestFolder:  destRelFolder,
+			SourceName:  filepath.Base(srcRelPath),
+			Status:      "failed",
+			Error:       err.Error(),
+			UpdatedAt:   time.Now(),
+		})
+		_ = send(Message{
+			Type:   FolderCopy,
+			TaskID: msg.TaskID,
+			Error:  &ErrorPayload{Code: "COPY_FAILED", Message: err.Error()},
+		})
+		return
+	}
+
+	// Phát sự kiện hoàn tất 100%
+	_ = events.PublishBatchProgress(events.BatchJobProgressEvent{
+		ID:          jobID,
+		Action:      "copy",
+		SrcDrive:    srcDrive,
+		DestDrive:   destDrive,
+		DestFolder:  destRelFolder,
+		SourceName:  filepath.Base(srcRelPath),
+		Status:      "completed",
+		Percent:     100,
+		TotalBytes:  totalBytes,
+		CopiedBytes: totalBytes,
+		CurrentFile: filepath.Base(srcRelPath),
+		Message:     fmt.Sprintf("Copied %s successfully", filepath.Base(srcRelPath)),
+		UpdatedAt:   time.Now(),
+	})
+
+	baseName := filepath.Base(srcRelPath)
+	newRelPath := filepath.ToSlash(filepath.Join(destRelFolder, baseName))
+
+	_ = events.Publish(events.FilesystemEvent{
+		Type:       "folder_created",
+		Drive:      destDriveCanonical,
+		Path:       newRelPath,
+		ParentPath: destRelFolder,
+	})
+	_ = srcDriveCanonical
+
+	_ = send(Message{
+		Type:   FolderCopy,
+		TaskID: msg.TaskID,
+		Result: FolderCopyResult{
+			SrcDrive:  srcDrive,
+			SrcPath:   srcRelPath,
+			DestDrive: destDrive,
+			DestPath:  destRelFolder,
+			NewPath:   newRelPath,
+			Copied:    true,
+		},
+	})
+}
+
+func (h *Handler) HandleFolderMoveMessage(msg Message, send SendFunc) {
+	defer func() {
+		if r := recover(); r != nil {
+			_ = send(Message{
+				Type:   FolderMove,
+				TaskID: msg.TaskID,
+				Error:  &ErrorPayload{Code: "INTERNAL_PANIC", Message: fmt.Sprintf("panic recovered: %v", r)},
+			})
+		}
+	}()
+
+	var req FolderMoveRequestPayload
+	if len(msg.Payload) > 0 {
+		_ = json.Unmarshal(msg.Payload, &req)
+	}
+
+	srcRelPath := filepath.ToSlash(filepath.Clean(strings.TrimSpace(req.SrcPath)))
+	if srcRelPath == "." || srcRelPath == "/" || srcRelPath == "" {
+		_ = send(Message{
+			Type:   FolderMove,
+			TaskID: msg.TaskID,
+			Error:  &ErrorPayload{Code: "INVALID_PATH", Message: "Cannot move root drive directory"},
+		})
+		return
+	}
+
+	srcDrive := strings.TrimSpace(req.SrcDrive)
+	if srcDrive == "" {
+		srcDrive = "HDD"
+	}
+	destDrive := strings.TrimSpace(req.DestDrive)
+	if destDrive == "" {
+		destDrive = srcDrive
+	}
+
+	destRelFolder := filepath.ToSlash(filepath.Clean(strings.TrimSpace(req.DestPath)))
+	if destRelFolder == "." || destRelFolder == "/" {
+		destRelFolder = ""
+	}
+
+	srcRoot := configs.ResolveDriveRoot(srcDrive)
+	destRoot := configs.ResolveDriveRoot(destDrive)
+	srcDriveCanonical := configs.FindDriveForPath(srcRoot).ID
+	destDriveCanonical := configs.FindDriveForPath(destRoot).ID
+
+	fullSrc := filepath.Join(srcRoot, srcRelPath)
+	info, err := os.Stat(fullSrc)
+	if err != nil {
+		code := "ITEM_NOT_FOUND"
+		if errors.Is(err, os.ErrNotExist) {
+			code = "SOURCE_NOT_FOUND"
+		}
+		_ = send(Message{
+			Type:   FolderMove,
+			TaskID: msg.TaskID,
+			Error:  &ErrorPayload{Code: code, Message: err.Error()},
+		})
+		return
+	}
+
+	srcParent := filepath.ToSlash(filepath.Dir(srcRelPath))
+	if srcParent == "." {
+		srcParent = ""
+	}
+
+	// Prevent circular move (cannot move folder into itself or its subfolder)
+	if info.IsDir() && strings.EqualFold(srcDrive, destDrive) {
+		cleanSrcSlash := strings.Trim(srcRelPath, "/")
+		cleanDestSlash := strings.Trim(destRelFolder, "/")
+		if cleanDestSlash == cleanSrcSlash || strings.HasPrefix(cleanDestSlash, cleanSrcSlash+"/") {
+			_ = send(Message{
+				Type:   FolderMove,
+				TaskID: msg.TaskID,
+				Error:  &ErrorPayload{Code: "CIRCULAR_MOVE", Message: "Cannot move a folder into itself or its subfolder"},
+			})
+			return
+		}
+	}
+
+	// Prevent moving to the exact same parent location
+	if strings.EqualFold(srcDrive, destDrive) && strings.EqualFold(srcParent, destRelFolder) {
+		_ = send(Message{
+			Type:   FolderMove,
+			TaskID: msg.TaskID,
+			Error:  &ErrorPayload{Code: "SAME_LOCATION", Message: "Source and destination are the same"},
+		})
+		return
+	}
+
+	itemType := req.Type
+	if itemType == "" {
+		if info.IsDir() {
+			itemType = "folder"
+		} else {
+			itemType = "file"
+		}
+	}
+
+	fileName := filepath.Base(srcRelPath)
+	destFolder := filepath.Join(destRoot, destRelFolder)
+	destFull := filepath.Join(destFolder, fileName)
+
+	// Check if destination item already exists
+	if _, statErr := os.Stat(destFull); statErr == nil {
+		if req.Resolution == "" {
+			_ = send(Message{
+				Type:   FolderMove,
+				TaskID: msg.TaskID,
+				Result: FolderMoveResult{
+					SrcDrive:     srcDrive,
+					SrcPath:      srcRelPath,
+					DestDrive:    destDrive,
+					DestPath:     destRelFolder,
+					Conflict:     true,
+					ConflictItem: fileName,
+				},
+			})
+			return
+		}
+		if req.Resolution == "skip" {
+			_ = send(Message{
+				Type:   FolderMove,
+				TaskID: msg.TaskID,
+				Result: FolderMoveResult{
+					SrcDrive:  srcDrive,
+					SrcPath:   srcRelPath,
+					DestDrive: destDrive,
+					DestPath:  destRelFolder,
+					Moved:     false,
+				},
+			})
+			return
+		}
+	}
+
+	batchItem := utils.BatchItem{
+		Type:       itemType,
+		Path:       srcRelPath,
+		Resolution: req.Resolution,
+	}
+
+	isSameDrive := strings.EqualFold(srcDrive, destDrive)
+	var moveErr error
+	if isSameDrive {
+		moveErr = utils.ExecuteBatchSameDrive(srcRoot, []utils.BatchItem{batchItem}, destRelFolder, "move", nil)
+	} else {
+		moveErr = utils.ExecuteBatchCrossDrive(srcRoot, destRoot, []utils.BatchItem{batchItem}, destRelFolder, "move", nil)
+	}
+
+	if moveErr != nil {
+		_ = send(Message{
+			Type:   FolderMove,
+			TaskID: msg.TaskID,
+			Error:  &ErrorPayload{Code: "MOVE_FAILED", Message: moveErr.Error()},
+		})
+		return
+	}
+
+	finalName := fileName
+	if req.Resolution == "keep_both" {
+		candidate := utils.GetAvailableKeepBothPath(destFolder, fileName)
+		finalName = filepath.Base(candidate)
+	}
+	newRelPath := filepath.ToSlash(filepath.Join(destRelFolder, finalName))
+
+	if itemType == "folder" {
+		_ = events.Publish(events.FilesystemEvent{
+			Type:          "folder_moved",
+			Drive:         destDriveCanonical,
+			Path:          newRelPath,
+			OldPath:       srcRelPath,
+			NewPath:       newRelPath,
+			OldParentPath: srcParent,
+			NewParentPath: destRelFolder,
+			ParentPath:    destRelFolder,
+		})
+		if !isSameDrive {
+			_ = events.Publish(events.FilesystemEvent{
+				Type:          "folder_deleted",
+				Drive:         srcDriveCanonical,
+				Path:          srcRelPath,
+				ParentPath:    srcParent,
+				OldParentPath: srcParent,
+			})
+		}
+	} else {
+		_ = events.Publish(events.FilesystemEvent{
+			Type:          "items_moved",
+			Drive:         destDriveCanonical,
+			Paths:         []string{newRelPath},
+			Path:          destRelFolder,
+			NewPath:       destRelFolder,
+			OldParentPath: srcParent,
+			NewParentPath: destRelFolder,
+			ParentPath:    destRelFolder,
+		})
+	}
+
+	_ = send(Message{
+		Type:   FolderMove,
+		TaskID: msg.TaskID,
+		Result: FolderMoveResult{
+			SrcDrive:  srcDrive,
+			SrcPath:   srcRelPath,
+			DestDrive: destDrive,
+			DestPath:  destRelFolder,
+			NewPath:   newRelPath,
+			NewName:   finalName,
+			Moved:     true,
 		},
 	})
 }

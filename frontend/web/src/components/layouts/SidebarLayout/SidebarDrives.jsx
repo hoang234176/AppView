@@ -70,7 +70,8 @@ function SidebarDrives({ activeDriveId = 'SSD', onSelectDrive }) {
         const isAvailable = drive.available !== false && (drive.totalBytes > 0 || drive.usedPercent > 0);
         const isActive = isAvailable && (resolvedActiveId === drive.id || resolvedActiveId === drive.displayName);
         const percent = isAvailable ? Math.min(Math.max(drive.usedPercent || 0, 0), 100) : 0;
-        const isHighUsage = percent >= 90;
+        const isWarning = isAvailable && percent >= 85 && percent < 93;
+        const isDanger = isAvailable && percent >= 93;
         const usedText = formatStorageBytes(drive.usedBytes);
         const freeText = formatStorageBytes(drive.availableBytes);
         const totalText = formatStorageBytes(drive.totalBytes);
@@ -98,7 +99,9 @@ function SidebarDrives({ activeDriveId = 'SSD', onSelectDrive }) {
                 {/* Hàng 1: Tên ổ (trái) | % (phải) */}
                 <div className="sidebar-drive-name-row">
                   <span className="sidebar-drive-card__name">{drive.displayName}</span>
-                  <span className={`sidebar-drive-card__percent ${isActive ? 'sidebar-drive-card__percent--active' : ''}`}>
+                  <span
+                    className={`sidebar-drive-card__percent ${isActive ? 'sidebar-drive-card__percent--active' : ''} ${isWarning ? 'sidebar-drive-card__percent--warning' : ''} ${isDanger ? 'sidebar-drive-card__percent--danger' : ''}`}
+                  >
                     {isAvailable ? `${Math.round(percent)}%` : '—'}
                   </span>
                 </div>
@@ -107,7 +110,7 @@ function SidebarDrives({ activeDriveId = 'SSD', onSelectDrive }) {
                 <div className="sidebar-drive-progress-wrapper">
                   <div className="sidebar-drive-progress-track">
                     <div
-                      className={`sidebar-drive-progress-fill ${isActive ? 'sidebar-drive-progress-fill--active' : ''} ${isHighUsage ? 'sidebar-drive-progress-fill--warning' : ''}`}
+                      className={`sidebar-drive-progress-fill ${isActive ? 'sidebar-drive-progress-fill--active' : ''} ${isWarning ? 'sidebar-drive-progress-fill--warning' : ''} ${isDanger ? 'sidebar-drive-progress-fill--danger' : ''}`}
                       style={{ width: isAvailable ? `${percent}%` : '0%' }}
                     />
                   </div>

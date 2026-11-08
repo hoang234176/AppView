@@ -321,3 +321,153 @@ func (h *FolderHandler) DeleteFolder(writer http.ResponseWriter, request *http.R
 		"data":    res,
 	})
 }
+
+func (h *FolderHandler) CopyFolder(writer http.ResponseWriter, request *http.Request) {
+	defer func() {
+		if r := recover(); r != nil {
+			writeJSON(writer, http.StatusInternalServerError, map[string]string{
+				"error": fmt.Sprintf("Internal server error: %v", r),
+			})
+		}
+	}()
+
+	if request.Method != http.MethodPost {
+		writeJSON(writer, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		return
+	}
+
+	var req protocol.FolderCopyRequestPayload
+	if err := json.NewDecoder(request.Body).Decode(&req); err != nil {
+		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "invalid request payload"})
+		return
+	}
+
+	req.SrcPath = strings.TrimSpace(req.SrcPath)
+	if req.SrcPath == "" || req.SrcPath == "/" || req.SrcPath == "." {
+		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "src_path cannot be empty or root"})
+		return
+	}
+	if req.SrcDrive == "" {
+		req.SrcDrive = "HDD"
+	}
+	if req.DestDrive == "" {
+		req.DestDrive = req.SrcDrive
+	}
+	req.DestPath = strings.TrimSpace(req.DestPath)
+
+	// Unlimited timeout for copy operations to support large files/folders (> 20GB)
+	ctx := request.Context()
+
+	res, err := h.coordinator.CopyFolder(ctx, req)
+	if err != nil {
+		errStr := err.Error()
+		if strings.Contains(strings.ToLower(errStr), "unavailable") {
+			writeJSON(writer, http.StatusServiceUnavailable, map[string]string{"error": errStr})
+			return
+		}
+		if strings.Contains(errStr, "CIRCULAR_COPY") {
+			writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "Cannot copy a folder into itself or its subfolder"})
+			return
+		}
+		if strings.Contains(errStr, "SOURCE_NOT_FOUND") || strings.Contains(errStr, "not found") {
+			writeJSON(writer, http.StatusNotFound, map[string]string{"error": "Source item not found"})
+			return
+		}
+		writeJSON(writer, http.StatusInternalServerError, map[string]string{"error": errStr})
+		return
+	}
+
+	if res.Conflict {
+		writeJSON(writer, http.StatusConflict, map[string]any{
+			"status":        "conflict",
+			"conflict":      true,
+			"conflict_item": res.ConflictItem,
+			"type":          req.Type,
+			"message":       fmt.Sprintf("An item named '%s' already exists in destination", res.ConflictItem),
+			"data":          res,
+		})
+		return
+	}
+
+	writeJSON(writer, http.StatusOK, map[string]any{
+		"message": "Item copied successfully",
+		"data":    res,
+	})
+}
+
+func (h *FolderHandler) MoveFolder(writer http.ResponseWriter, request *http.Request) {
+	defer func() {
+		if r := recover(); r != nil {
+			writeJSON(writer, http.StatusInternalServerError, map[string]string{
+				"error": fmt.Sprintf("Internal server error: %v", r),
+			})
+		}
+	}()
+
+	if request.Method != http.MethodPost {
+		writeJSON(writer, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		return
+	}
+
+	var req protocol.FolderMoveRequestPayload
+	if err := json.NewDecoder(request.Body).Decode(&req); err != nil {
+		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "invalid request payload"})
+		return
+	}
+
+	req.SrcPath = strings.TrimSpace(req.SrcPath)
+	if req.SrcPath == "" || req.SrcPath == "/" || req.SrcPath == "." {
+		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "src_path cannot be empty or root"})
+		return
+	}
+	if req.SrcDrive == "" {
+		req.SrcDrive = "HDD"
+	}
+	if req.DestDrive == "" {
+		req.DestDrive = req.SrcDrive
+	}
+	req.DestPath = strings.TrimSpace(req.DestPath)
+
+	// Unlimited timeout for move operations (may include cross-drive copy of large items)
+	ctx := request.Context()
+
+	res, err := h.coordinator.MoveFolder(ctx, req)
+	if err != nil {
+		errStr := err.Error()
+		if strings.Contains(strings.ToLower(errStr), "unavailable") {
+			writeJSON(writer, http.StatusServiceUnavailable, map[string]string{"error": errStr})
+			return
+		}
+		if strings.Contains(errStr, "CIRCULAR_MOVE") {
+			writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "Cannot move a folder into itself or its subfolder"})
+			return
+		}
+		if strings.Contains(errStr, "SAME_LOCATION") {
+			writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "Source and destination are the same"})
+			return
+		}
+		if strings.Contains(errStr, "SOURCE_NOT_FOUND") || strings.Contains(errStr, "not found") {
+			writeJSON(writer, http.StatusNotFound, map[string]string{"error": "Source item not found"})
+			return
+		}
+		writeJSON(writer, http.StatusInternalServerError, map[string]string{"error": errStr})
+		return
+	}
+
+	if res.Conflict {
+		writeJSON(writer, http.StatusConflict, map[string]any{
+			"status":        "conflict",
+			"conflict":      true,
+			"conflict_item": res.ConflictItem,
+			"type":          req.Type,
+			"message":       fmt.Sprintf("An item named '%s' already exists in destination", res.ConflictItem),
+			"data":          res,
+		})
+		return
+	}
+
+	writeJSON(writer, http.StatusOK, map[string]any{
+		"message": "Item moved successfully",
+		"data":    res,
+	})
+}

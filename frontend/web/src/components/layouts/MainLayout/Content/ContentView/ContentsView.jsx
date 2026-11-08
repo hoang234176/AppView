@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { useLocation, useParams, useNavigate } from 'react-router-dom';
 import useFolderContents from '../../../../../hooks/useFolderContents';
 import useFolderGrouping from '../../../../../hooks/useFolderGrouping';
+import useFolderSizes from '../../../../../hooks/useFolderSizes';
 import useLayout from '../../../../../hooks/useLayout';
 import Loading from '../../../../common/Loading/Loading';
 import MediaCard from '../../../../common/MediaCard/MediaCard';
@@ -12,7 +13,7 @@ function ContentsView() {
   const { driveId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { searchQuery, clearSearchQuery, sortBy = 'name' } = useLayout();
+  const { searchQuery, clearSearchQuery, sortBy = 'name', activeCopyingJobs = [] } = useLayout();
 
   const queryParams = new URLSearchParams(location.search);
   const currentPath = queryParams.get('path') || '';
@@ -23,8 +24,15 @@ function ContentsView() {
     pictures,
     videos,
     isLoading,
+    isSyncing,
     error,
   } = useFolderContents(activeDrive, currentPath);
+
+  const { folderSizes, isLoadingSizes } = useFolderSizes({
+    rawFolders,
+    activeDrive,
+    sortBy,
+  });
 
   const currentViewKey = `${activeDrive}:${currentPath}`;
   const [prevViewKey, setPrevViewKey] = useState(currentViewKey);
@@ -100,40 +108,90 @@ function ContentsView() {
     };
   }, [activeDrive]);
 
+  // Đồng bộ các mục đang sao chép vào đúng thư mục hiện tại từ trạng thái Context toàn cục
+  const sessionCopyingItems = useMemo(() => {
+    const cleanCurrent = String(currentPath || '').trim().replace(/^\/+|\/+$/g, '');
+    const normActiveDrive = activeDrive === 'drive-1' ? 'HDD' : (activeDrive === 'drive-2' ? 'SSD' : String(activeDrive || 'HDD').toUpperCase());
+
+    return (activeCopyingJobs || [])
+      .filter((job) => {
+        const normJobDrive = job.destDrive === 'drive-1' ? 'HDD' : (job.destDrive === 'drive-2' ? 'SSD' : String(job.destDrive || 'HDD').toUpperCase());
+        const cleanJobDest = String(job.destPath || '').trim().replace(/^\/+|\/+$/g, '');
+        return normJobDrive === normActiveDrive && cleanJobDest === cleanCurrent;
+      })
+      .map((job) => {
+        const finalName = job.name;
+        const targetRelPath = cleanCurrent ? `${cleanCurrent}/${finalName}` : finalName;
+        return {
+          ...job,
+          name: finalName,
+          path: targetRelPath,
+          itemKey: job.key,
+          id: job.key,
+          drive: normActiveDrive,
+          isCopying: true,
+          copyProgress: typeof job.copyProgress === 'number' ? job.copyProgress : 0,
+        };
+      });
+  }, [activeCopyingJobs, activeDrive, currentPath]);
+
   // Gộp chung Thư mục, Ảnh, Video vào một khối duy nhất chuẩn Finder
   const allItems = useMemo(() => {
     // Tập hợp key của các thư mục vừa tạo trong phiên để tránh lặp khi API/WebSocket cập nhật ngầm
     const sessionKeys = new Set(sessionCreatedFolders.map((sf) => sf.itemKey));
+    // Tập hợp tên của các mục đang trong tiến trình sao chép để tránh nhân đôi khi backend đã tạo xong trên đĩa
+    const copyingNames = new Set(sessionCopyingItems.map((ci) => ci.name));
 
     const folderItems = (Array.isArray(rawFolders) ? rawFolders : [])
-      .filter((f) => !sessionKeys.has(`folder-${f.id || f.path || f.name}`))
+      .filter((f) => !sessionKeys.has(`folder-${f.id || f.path || f.name}`) && !copyingNames.has(f.name))
       .map((f) => ({
         ...f,
         type: 'folder',
         itemKey: `folder-${f.id || f.path || f.name}`,
+        drive: activeDrive,
+        size: folderSizes[`${activeDrive}:${f.path}`] ?? f.size ?? 0,
       }));
-    const picItems = (pictures || []).map((p) => ({
-      ...p,
-      type: 'picture',
-      itemKey: `picture-${p.id || p.path || p.name}`,
-    }));
-    const vidItems = (videos || []).map((v) => ({
-      ...v,
-      type: 'video',
-      itemKey: `video-${v.id || v.path || v.name}`,
-    }));
+    const picItems = (pictures || [])
+      .filter((p) => !copyingNames.has(p.name))
+      .map((p) => ({
+        ...p,
+        type: 'picture',
+        itemKey: `picture-${p.id || p.path || p.name}`,
+        drive: activeDrive,
+      }));
+    const vidItems = (videos || [])
+      .filter((v) => !copyingNames.has(v.name))
+      .map((v) => ({
+        ...v,
+        type: 'video',
+        itemKey: `video-${v.id || v.path || v.name}`,
+        drive: activeDrive,
+      }));
 
-    // Sắp xếp kiểu Finder: Thư mục lên trước, sau đó đến tệp (sắp xếp theo alphabet)
-    const sortedFolders = folderItems.sort((a, b) =>
-      (a.name || '').localeCompare(b.name || '', undefined, { numeric: true, sensitivity: 'base' })
-    );
-    const sortedFiles = [...picItems, ...vidItems].sort((a, b) =>
-      (a.name || '').localeCompare(b.name || '', undefined, { numeric: true, sensitivity: 'base' })
-    );
+    const sortFn = (a, b) => {
+      if (sortBy === 'date_modified') {
+        const timeA = a.mod_time ? new Date(a.mod_time).getTime() : 0;
+        const timeB = b.mod_time ? new Date(b.mod_time).getTime() : 0;
+        if (timeB !== timeA) {
+          return timeB - timeA; // Mới nhất lên trước
+        }
+      } else if (sortBy === 'size') {
+        const sizeA = a.size || 0;
+        const sizeB = b.size || 0;
+        if (sizeB !== sizeA) {
+          return sizeB - sizeA; // Lớn nhất lên trước
+        }
+      }
+      return (a.name || '').localeCompare(b.name || '', undefined, { numeric: true, sensitivity: 'base' });
+    };
+
+    // Sắp xếp kiểu Finder: Thư mục lên trước, sau đó đến tệp
+    const sortedFolders = [...folderItems].sort(sortFn);
+    const sortedFiles = [...picItems, ...vidItems].sort(sortFn);
 
     // QUAN TRỌNG: Thư mục vừa tạo trong phiên hiện tại được thêm vào SAU CÙNG của mảng (sau cả file cuối cùng)
-    return [...sortedFolders, ...sortedFiles, ...sessionCreatedFolders];
-  }, [rawFolders, pictures, videos, sessionCreatedFolders]);
+    return [...sortedFolders, ...sortedFiles, ...sessionCreatedFolders, ...sessionCopyingItems];
+  }, [rawFolders, pictures, videos, sessionCreatedFolders, sessionCopyingItems, sortBy, activeDrive, folderSizes]);
 
   // Lọc nội dung chỉ trong phạm vi thư mục hiện tại theo searchQuery (đã debounce 250ms)
   const displayItems = useMemo(() => {
@@ -178,7 +236,7 @@ function ContentsView() {
 
   return (
     <div className="contents-view" onClick={handleBackgroundClick}>
-      {(isLoading && allItems.length === 0) || isSwitchingSort ? (
+      {isSyncing || (isLoading && allItems.length === 0) || isSwitchingSort || isLoadingSizes ? (
         <div className="contents-loading">
           <Loading text="" size="md" />
         </div>

@@ -3,27 +3,25 @@ import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
 import './MoreButton.css';
 import useLayout from '../../../../hooks/useLayout';
+import usePasteItem from '../../../../hooks/usePasteItem';
 import MoreIcon from '../../../../assets/icons/MoreIcon';
 import NewFolderIcon from '../../../../assets/icons/NewFolderIcon';
 import InfoCircleIcon from '../../../../assets/icons/InfoCircleIcon';
+import PasteIcon from '../../../../assets/icons/PasteIcon';
 import SortIcon from '../../../../assets/icons/SortIcon';
 import CheckIcon from '../../../../assets/icons/CheckIcon';
 import ChevronRight from '../../../../assets/icons/ChevronRight';
 
 const SORT_OPTIONS = [
-  { id: 'none', label: 'None' },
-  { divider: true },
   { id: 'name', label: 'Name' },
   { id: 'kind', label: 'Kind' },
-  { id: 'date_last_opened', label: 'Date Last Opened' },
-  { id: 'date_added', label: 'Date Added' },
   { id: 'date_modified', label: 'Date Modified' },
-  { id: 'date_created', label: 'Date Created' },
   { id: 'size', label: 'Size' },
 ];
 
 function MoreButton() {
   const { openNewFolder, openGetInfo, sortBy = 'name', setSortBy } = useLayout();
+  const { isPasting, canPaste, handlePaste } = usePasteItem();
   const [isOpen, setIsOpen] = useState(false);
   const [menuPos, setMenuPos] = useState(null);
   const [triggerType, setTriggerType] = useState('button'); // 'button' | 'contextmenu'
@@ -43,6 +41,20 @@ function MoreButton() {
   const buttonRef = useRef(null);
   const menuRef = useRef(null);
   const sortItemRef = useRef(null);
+  const sortTimeoutRef = useRef(null);
+
+  const clearSortTimeout = useCallback(() => {
+    if (sortTimeoutRef.current) {
+      clearTimeout(sortTimeoutRef.current);
+      sortTimeoutRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearSortTimeout();
+    };
+  }, [clearSortTimeout]);
 
   // Lắng nghe sự kiện mở menu từ click chuột trái trong main-content hoặc yêu cầu đóng
   useEffect(() => {
@@ -114,6 +126,7 @@ function MoreButton() {
   }, [isOpen]);
 
   const handleToggle = () => {
+    clearSortTimeout();
     setIsOpen(prev => {
       if (!prev) {
         if (buttonRef.current) {
@@ -142,6 +155,7 @@ function MoreButton() {
 
   // Tính toán hướng mở của submenu (phải hoặc trái tùy theo vị trí màn hình)
   const handleSortMouseEnter = useCallback(() => {
+    clearSortTimeout();
     if (sortItemRef.current) {
       const rect = sortItemRef.current.getBoundingClientRect();
       const submenuWidth = 220;
@@ -153,16 +167,20 @@ function MoreButton() {
       }
     }
     setIsSortSubmenuOpen(true);
-  }, []);
+  }, [clearSortTimeout]);
 
   const handleSortMouseLeave = useCallback(() => {
-    if (!isSortSubmenuPinned) {
+    if (isSortSubmenuPinned) return;
+    clearSortTimeout();
+    // Tạo khoảng đệm trễ 180ms giúp di chuột chéo hoặc qua khoảng hở mà không bị tắt đột ngột
+    sortTimeoutRef.current = setTimeout(() => {
       setIsSortSubmenuOpen(false);
-    }
-  }, [isSortSubmenuPinned]);
+    }, 180);
+  }, [isSortSubmenuPinned, clearSortTimeout]);
 
   const handleSortItemClick = (e) => {
     e.stopPropagation();
+    clearSortTimeout();
     setIsSortSubmenuPinned((prev) => {
       const next = !prev;
       setIsSortSubmenuOpen(next);
@@ -171,6 +189,7 @@ function MoreButton() {
   };
 
   const handleSortClick = (sortId) => {
+    clearSortTimeout();
     if (setSortBy) {
       setSortBy(sortId);
     }
@@ -180,6 +199,7 @@ function MoreButton() {
   };
 
   const handleNewFolder = () => {
+    clearSortTimeout();
     setIsOpen(false);
     setIsSortSubmenuOpen(false);
     setIsSortSubmenuPinned(false);
@@ -187,10 +207,38 @@ function MoreButton() {
   };
 
   const handleGetInfo = () => {
+    clearSortTimeout();
     setIsOpen(false);
     setIsSortSubmenuOpen(false);
     setIsSortSubmenuPinned(false);
     openGetInfo();
+  };
+
+  const handlePasteClick = async () => {
+    if (!canPaste || isPasting) return;
+    clearSortTimeout();
+    setIsOpen(false);
+    setIsSortSubmenuOpen(false);
+    setIsSortSubmenuPinned(false);
+
+    const queryParams = new URLSearchParams(location.search);
+    const currentPath = queryParams.get('path') || '';
+    const queryDrive = queryParams.get('drive');
+    const pathSegments = location.pathname.split('/').filter(Boolean);
+    let activeDrive = queryDrive || 'SSD';
+    if (pathSegments[0] === 'drives' && pathSegments[1]) {
+      activeDrive = pathSegments[1];
+    } else if (pathSegments[0] && pathSegments[0] !== 'settings' && pathSegments[0] !== 'contents') {
+      activeDrive = pathSegments[0];
+    }
+
+    try {
+      await handlePaste(activeDrive, currentPath);
+    } catch {
+      // Lỗi đã được xử lý và thông báo an toàn trong usePasteItem
+    } finally {
+      // Hoàn tất chu kỳ gọi paste từ Header More menu
+    }
   };
 
   return (
@@ -250,7 +298,24 @@ function MoreButton() {
             <span className="header-more-menu__label">Get Info</span>
           </button>
 
-          {/* Lựa chọn 3: Sort By (có Submenu) */}
+          {/* Lựa chọn 3: Paste */}
+          <button
+            type="button"
+            className={`header-more-menu__item ${!canPaste || isPasting ? 'header-more-menu__item--disabled' : ''}`}
+            role="menuitem"
+            disabled={!canPaste || isPasting}
+            aria-disabled={!canPaste || isPasting}
+            onClick={handlePasteClick}
+          >
+            <span className="header-more-menu__icon" aria-hidden="true">
+              <PasteIcon />
+            </span>
+            <span className="header-more-menu__label">
+              {isPasting ? 'Pasting...' : 'Paste'}
+            </span>
+          </button>
+
+          {/* Lựa chọn 4: Sort By (có Submenu) */}
           <div
             ref={sortItemRef}
             className={`header-more-menu__item header-more-menu__item--has-submenu ${
@@ -276,6 +341,8 @@ function MoreButton() {
               <div
                 className={`header-more-submenu header-more-submenu--${submenuSide}`}
                 role="menu"
+                onMouseEnter={handleSortMouseEnter}
+                onMouseLeave={handleSortMouseLeave}
                 onClick={(e) => e.stopPropagation()}
               >
                 {SORT_OPTIONS.map((item, idx) => {

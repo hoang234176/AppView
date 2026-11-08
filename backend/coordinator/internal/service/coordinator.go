@@ -1120,3 +1120,49 @@ func (c *Coordinator) DeleteFolder(ctx context.Context, req protocol.FolderDelet
 	}
 	return &res, nil
 }
+
+func (c *Coordinator) CopyFolder(ctx context.Context, req protocol.FolderCopyRequestPayload) (*protocol.FolderCopyResult, error) {
+	storageWorker, ok := c.workers.AnyFor(string(protocol.DownloadFile))
+	if !ok {
+		return nil, fmt.Errorf("storage worker is unavailable")
+	}
+	payload := mustJSON(req)
+	resp, err := c.CallWorkerRPC(ctx, storageWorker.ID, protocol.Message{
+		Type:    protocol.FolderCopy,
+		Payload: payload,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if resp.Error != nil {
+		return nil, fmt.Errorf("%s: %s", resp.Error.Code, resp.Error.Message)
+	}
+	var res protocol.FolderCopyResult
+	if err := json.Unmarshal(resp.Result, &res); err != nil {
+		return nil, fmt.Errorf("invalid response from storage worker: %w", err)
+	}
+	return &res, nil
+}
+
+func (c *Coordinator) MoveFolder(ctx context.Context, req protocol.FolderMoveRequestPayload) (*protocol.FolderMoveResult, error) {
+	storageWorker, ok := c.workers.AnyFor(string(protocol.DownloadFile))
+	if !ok {
+		return nil, fmt.Errorf("storage worker is unavailable")
+	}
+	payload := mustJSON(req)
+	resp, err := c.CallWorkerRPC(ctx, storageWorker.ID, protocol.Message{
+		Type:    protocol.FolderMove,
+		Payload: payload,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if resp.Error != nil {
+		return nil, fmt.Errorf("%s: %s", resp.Error.Code, resp.Error.Message)
+	}
+	var res protocol.FolderMoveResult
+	if err := json.Unmarshal(resp.Result, &res); err != nil {
+		return nil, fmt.Errorf("invalid response from storage worker: %w", err)
+	}
+	return &res, nil
+}

@@ -36,6 +36,24 @@ func TestScanFolderMediaInfo_ShallowDepth1(t *testing.T) {
 	}
 }
 
+func TestScanFolderMediaInfo_NoSubfolderRecursion(t *testing.T) {
+	tempDir, err := os.MkdirTemp("", "test_folder_no_recur_*")
+	if err != nil {
+		t.Fatalf("Failed to create temp dir: %v", err)
+	}
+	defer os.RemoveAll(tempDir)
+
+	// Parent folder has NO direct media files, only a subfolder with media
+	subDir := filepath.Join(tempDir, "sub_folder")
+	_ = os.MkdirAll(subDir, 0755)
+	_ = os.WriteFile(filepath.Join(subDir, "nested.jpg"), []byte("nested"), 0644)
+
+	previews, _, _ := ScanFolderMediaInfo(tempDir, "parent", 2)
+	if len(previews) != 0 {
+		t.Errorf("Expected 0 previews when parent folder has no direct media, got %d: %v", len(previews), previews)
+	}
+}
+
 func TestPopulateFolderPreviews_CachesCountsInSQLite(t *testing.T) {
 	tempDir, err := os.MkdirTemp("", "test_folder_cache_*")
 	if err != nil {

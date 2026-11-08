@@ -60,6 +60,8 @@ export function LayoutProvider({ children }) {
   const [isDeleteFolderOpen, setIsDeleteFolderOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [sortBy, setSortBy] = useState('name');
+  const [copiedItem, setCopiedItem] = useState(null);
+  const [activeCopyingJobs, setActiveCopyingJobs] = useState([]);
 
   const openNewFolder = useCallback(() => {
     setIsNewFolderOpen(true);
@@ -131,6 +133,7 @@ export function LayoutProvider({ children }) {
 
   const startSyncBarrier = useCallback((driveId) => {
     if (!driveId) return;
+    const normalizedDrive = driveId === 'drive-1' ? 'HDD' : driveId === 'drive-2' ? 'SSD' : driveId;
     if (barrierTimerRef.current) {
       clearTimeout(barrierTimerRef.current);
       barrierTimerRef.current = null;
@@ -140,10 +143,10 @@ export function LayoutProvider({ children }) {
       fallbackTimerRef.current = null;
     }
     const now = Date.now();
-    barrierDriveRef.current = driveId;
+    barrierDriveRef.current = normalizedDrive;
     taskStatusRef.current = { treeDone: false, contentsDone: false, startTime: now };
     setSyncState({
-      activeDrive: driveId,
+      activeDrive: normalizedDrive,
       isSyncLoading: true,
     });
 
@@ -158,7 +161,8 @@ export function LayoutProvider({ children }) {
   }, []);
 
   const reportTaskDone = useCallback((driveId, taskType) => {
-    if (!driveId || barrierDriveRef.current !== driveId) return;
+    const normalizedDrive = driveId === 'drive-1' ? 'HDD' : driveId === 'drive-2' ? 'SSD' : driveId;
+    if (!normalizedDrive || barrierDriveRef.current !== normalizedDrive) return;
 
     if (taskType === 'tree') {
       taskStatusRef.current.treeDone = true;
@@ -229,6 +233,139 @@ export function LayoutProvider({ children }) {
       }
       return updated;
     });
+  }, []);
+
+  const copyItem = useCallback((item) => {
+    if (!item) return;
+    const cleanItem = {
+      name: item.name || '',
+      path: item.path || item.srcPath || '',
+      type: item.type || 'folder',
+      drive: item.drive || item.srcDrive || 'HDD',
+      mode: 'copy',
+    };
+    setCopiedItem(cleanItem);
+    triggerNotification({
+      type: 'success',
+      title: 'Item Copied',
+      message: `Ready to paste: "${cleanItem.name}"`,
+    });
+  }, [triggerNotification]);
+
+  const cutItem = useCallback((item) => {
+    if (!item) return;
+    const cleanItem = {
+      name: item.name || '',
+      path: item.path || item.srcPath || '',
+      type: item.type || 'folder',
+      drive: item.drive || item.srcDrive || 'HDD',
+      mode: 'cut',
+    };
+    setCopiedItem(cleanItem);
+    triggerNotification({
+      type: 'success',
+      title: 'Item Cut',
+      message: `Ready to move: "${cleanItem.name}"`,
+    });
+  }, [triggerNotification]);
+
+  const clearCopiedItem = useCallback(() => {
+    setCopiedItem(null);
+  }, []);
+
+  // Lắng nghe và quản lý toàn cục các tác vụ sao chép thư mục/tập tin theo thời gian thực
+  useEffect(() => {
+    const handleCopyStart = (e) => {
+      const { key, name, sourceName, type, destDrive, destPath, isSameFolder } = e.detail || {};
+      if (!key || !name) return;
+      setActiveCopyingJobs((prev) => {
+        if (prev.some((j) => j.key === key)) return prev;
+        const cleanDest = String(destPath || '').trim().replace(/^\/+|\/+$/g, '');
+        const targetRelPath = cleanDest ? `${cleanDest}/${name}` : name;
+        return [
+          ...prev,
+          {
+            key,
+            itemKey: key,
+            id: key,
+            name,
+            sourceName: sourceName || name,
+            type: type || 'folder',
+            destDrive: String(destDrive || 'HDD').trim(),
+            destPath: cleanDest,
+            path: targetRelPath,
+            isSameFolder: Boolean(isSameFolder),
+            isCopying: true,
+            copyProgress: 0,
+          },
+        ];
+      });
+    };
+
+    const handleCopyProgress = (e) => {
+      const { id, name, targetName, sourceName, itemType, destDrive, destPath, progress, status } = e.detail || {};
+      const jobId = id || name;
+      if (!jobId) return;
+
+      if (status === 'completed' || status === 'failed') {
+        setActiveCopyingJobs((prev) => prev.filter((j) => j.id !== jobId && j.key !== jobId));
+        if (status === 'completed') {
+          window.dispatchEvent(new CustomEvent('refresh-contents'));
+          window.dispatchEvent(new CustomEvent('refresh-tree'));
+        }
+        return;
+      }
+
+      const targetDisplayName = targetName || name || sourceName;
+      const cleanDest = String(destPath || '').trim().replace(/^\/+|\/+$/g, '');
+      const targetRelPath = cleanDest ? `${cleanDest}/${targetDisplayName}` : targetDisplayName;
+      const prog = typeof progress === 'number' ? progress : 0;
+
+      setActiveCopyingJobs((prev) => {
+        const index = prev.findIndex((j) => j.id === jobId || j.key === jobId);
+        if (index >= 0) {
+          const updated = [...prev];
+          updated[index] = {
+            ...updated[index],
+            name: targetDisplayName,
+            copyProgress: prog,
+          };
+          return updated;
+        }
+        return [
+          ...prev,
+          {
+            key: jobId,
+            id: jobId,
+            name: targetDisplayName,
+            sourceName: sourceName || targetDisplayName,
+            type: itemType || 'folder',
+            destDrive: String(destDrive || 'HDD').trim(),
+            destPath: cleanDest,
+            path: targetRelPath,
+            isCopying: true,
+            copyProgress: prog,
+          },
+        ];
+      });
+    };
+
+    const handleCopyEnd = (e) => {
+      const { key, id } = e.detail || {};
+      const targetId = id || key;
+      if (!targetId) return;
+      setActiveCopyingJobs((prev) => prev.filter((job) => job.key !== targetId && job.id !== targetId));
+    };
+
+    window.addEventListener('folder-copying-start', handleCopyStart);
+    window.addEventListener('folder-copying-progress', handleCopyProgress);
+    window.addEventListener('folder-copying-end', handleCopyEnd);
+
+    return () => {
+      window.removeEventListener('folder-copying-start', handleCopyStart);
+      window.removeEventListener('folder-copying-progress', handleCopyProgress);
+      window.removeEventListener('folder-copying-end', handleCopyEnd);
+    };
   }, []);
 
   // Kiểm tra kết nối server ngầm khi khởi động App
@@ -504,6 +641,14 @@ export function LayoutProvider({ children }) {
     closeDeleteFolder,
     sortBy,
     setSortBy,
+    copiedItem,
+    copyItem,
+    cutItem,
+    clearCopiedItem,
+    clipboardItem: copiedItem,
+    copyToClipboard: copyItem,
+    clearClipboard: clearCopiedItem,
+    activeCopyingJobs,
   }), [
     isSidebarOpen,
     isMobile,
@@ -559,6 +704,11 @@ export function LayoutProvider({ children }) {
     closeDeleteFolder,
     sortBy,
     setSortBy,
+    copiedItem,
+    copyItem,
+    cutItem,
+    clearCopiedItem,
+    activeCopyingJobs,
   ]);
 
   return (

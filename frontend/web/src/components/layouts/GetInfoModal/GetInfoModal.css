@@ -36,13 +36,82 @@
   box-shadow: none;
 }
 
-/* Header căn trái chuẩn macOS Alert */
+/* Header căn trái chuẩn macOS Alert, preview sát lề phải */
 .get-info-dialog__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.get-info-dialog__header-left {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   text-align: left;
   gap: 6px;
+}
+
+/* Khối preview sát lề phải của Header (Phương án 1 - Fit theo chiều cao, hiển thị trọn vẹn) */
+.get-info-dialog__preview {
+  height: 76px;
+  max-width: 140px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.get-info-dialog__folder-preview {
+  height: 76px;
+  width: 76px;
+  border-radius: 12px;
+  background-color: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  color: #0284c7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+:is(.dark, :root.dark) .get-info-dialog__folder-preview {
+  background-color: #262628;
+  border-color: #38383a;
+  color: #38bdf8;
+}
+
+.get-info-dialog__folder-icon {
+  width: 36px;
+  height: 36px;
+}
+
+.get-info-dialog__thumb-wrapper {
+  position: relative;
+  height: 100%;
+  width: auto;
+  max-width: 100%;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  box-sizing: border-box;
+  background-color: #f1f5f9;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:is(.dark, :root.dark) .get-info-dialog__thumb-wrapper {
+  border-color: #38383a;
+  background-color: #262628;
+}
+
+.get-info-dialog__thumb-img {
+  height: 100%;
+  width: auto;
+  max-width: 140px;
+  object-fit: contain;
+  display: block;
 }
 
 /* Biểu tượng tròn xám đặc trưng ảnh mẫu macOS Alert */
@@ -162,7 +231,7 @@
   font-size: 0.75rem;
   font-weight: 500;
   color: #64748b;
-  width: 62px;
+  width: 72px;
   flex-shrink: 0;
   cursor: default;
 }

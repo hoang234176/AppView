@@ -1,10 +1,14 @@
+import { useState } from 'react';
 import useGetInfoModal from '../../../hooks/useGetInfoModal';
 import InfoCircleIcon from '../../../assets/icons/InfoCircleIcon';
+import FolderIcon from '../../../assets/icons/FolderIcon';
+import PlayIcon from '../../../assets/icons/PlayIcon';
+import FoldedDocIcon from '../../../assets/icons/FoldedDocIcon';
 import Loading from '../../common/Loading/Loading';
 import './GetInfoModal.css';
 
 /**
- * Component hiển thị Modal xem thông tin chi tiết thư mục (Get Info)
+ * Component hiển thị Modal xem thông tin chi tiết thư mục, ảnh hoặc video (Get Info)
  * Tuân thủ Quy tắc 10 (Pure presentational component), Quy tắc 11 (Zero blur/shadow) và Quy tắc 14 (100% English)
  */
 function GetInfoModal() {
@@ -19,6 +23,14 @@ function GetInfoModal() {
     handleClose,
     handleKeyDown,
   } = useGetInfoModal();
+
+  const [thumbError, setThumbError] = useState(false);
+  const [prevThumb, setPrevThumb] = useState(infoData.thumbnailUrl);
+
+  if (infoData.thumbnailUrl !== prevThumb) {
+    setPrevThumb(infoData.thumbnailUrl);
+    setThumbError(false);
+  }
 
   if (!isOpen) return null;
 
@@ -37,14 +49,41 @@ function GetInfoModal() {
         aria-labelledby="get-info-dialog-title"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header với icon tròn và căn trái chuẩn macOS Alert */}
+        {/* Header với icon tròn căn trái chuẩn macOS Alert và preview sát lề phải */}
         <div className="get-info-dialog__header">
-          <div className="get-info-dialog__icon-box">
-            <InfoCircleIcon className="get-info-dialog__icon" />
+          <div className="get-info-dialog__header-left">
+            <div className="get-info-dialog__icon-box">
+              <InfoCircleIcon className="get-info-dialog__icon" />
+            </div>
+            <h2 id="get-info-dialog-title" className="get-info-dialog__title">
+              Get Info
+            </h2>
           </div>
-          <h2 id="get-info-dialog-title" className="get-info-dialog__title">
-            Get Info
-          </h2>
+
+          <div className="get-info-dialog__preview" aria-hidden="true">
+            {infoData.isFolder ? (
+              <div className="get-info-dialog__folder-preview">
+                <FolderIcon className="get-info-dialog__folder-icon" />
+              </div>
+            ) : infoData.thumbnailUrl && !thumbError ? (
+              <div className="get-info-dialog__thumb-wrapper">
+                <img
+                  src={infoData.thumbnailUrl}
+                  alt={infoData.name}
+                  className="get-info-dialog__thumb-img"
+                  onError={() => setThumbError(true)}
+                />
+              </div>
+            ) : (
+              <div className="get-info-dialog__folder-preview">
+                {infoData.type === 'video' ? (
+                  <PlayIcon className="get-info-dialog__folder-icon" />
+                ) : (
+                  <FoldedDocIcon className="get-info-dialog__folder-icon" />
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Khối hiển thị chi tiết thông số (Specs List) */}
@@ -73,22 +112,30 @@ function GetInfoModal() {
                   {showBytes ? infoData.sizeBytes : infoData.sizeFormatted}
                 </span>
               </div>
-              <div className="get-info-dialog__row">
-                <span className="get-info-dialog__label">Path</span>
-                <span className="get-info-dialog__val get-info-dialog__val--path" title={infoData.whereText}>
-                  {infoData.whereText || '—'}
-                </span>
-              </div>
-              <div
-                className="get-info-dialog__row get-info-dialog__row--clickable"
-                onClick={toggleContainsFormat}
-                title="Click to toggle between total items and detailed breakdown"
-              >
-                <span className="get-info-dialog__label">Contains</span>
-                <span className="get-info-dialog__val">
-                  {showDetailContains ? infoData.containsDetail : infoData.containsSummary}
-                </span>
-              </div>
+              {infoData.dimensions ? (
+                <div className="get-info-dialog__row">
+                  <span className="get-info-dialog__label">Dimensions</span>
+                  <span className="get-info-dialog__val">{infoData.dimensions}</span>
+                </div>
+              ) : null}
+              {infoData.duration ? (
+                <div className="get-info-dialog__row">
+                  <span className="get-info-dialog__label">Duration</span>
+                  <span className="get-info-dialog__val">{infoData.duration}</span>
+                </div>
+              ) : null}
+              {infoData.isFolder ? (
+                <div
+                  className="get-info-dialog__row get-info-dialog__row--clickable"
+                  onClick={toggleContainsFormat}
+                  title="Click to toggle between total items and detailed breakdown"
+                >
+                  <span className="get-info-dialog__label">Contains</span>
+                  <span className="get-info-dialog__val">
+                    {showDetailContains ? infoData.containsDetail : infoData.containsSummary}
+                  </span>
+                </div>
+              ) : null}
               <div className="get-info-dialog__row">
                 <span className="get-info-dialog__label">Modified</span>
                 <span className="get-info-dialog__val">{infoData.modifiedText}</span>

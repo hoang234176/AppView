@@ -114,6 +114,9 @@
   - Mọi thao tác lưu trữ vĩnh viễn Cookie chỉ được phép thực hiện trên máy chủ (Backend Storage Worker tại `~/.tmp-appview/cookies/` thông qua RPC Server được bảo vệ).
 
 ## 13. Quy tắc Tinh gọn Mã nguồn & Cấm Mã / Dữ liệu Rác (Zero Dead-Code Invariant)
+- **Luôn kiểm tra và loại bỏ hàm, thư viện, import, CSS không dùng (User Mandatory Rule)**:
+  - Bắt buộc kiểm tra và loại bỏ hoàn toàn các hàm không gọi, biến không dùng, import thư viện thừa (`no-unused-vars`) và các class/thuộc tính CSS rác không còn sử dụng.
+  - Trước khi kết thúc bất kỳ thay đổi nào trên web, **bắt buộc chạy `npm run lint`** để quét sạch toàn bộ lỗi tham chiếu biến trước khi khởi tạo (TDZ/ReferenceError), lỗi React Hooks và mã rác, đảm bảo kết quả linting trả về 0 errors và 0 warnings.
 - **Không lưu trữ dữ liệu Mock rác trong mã nguồn**: Tuyệt đối không để lại các biến, hằng số mock rỗng (như `SAMPLE_MOCK_COOKIES`) hay dữ liệu giả lập không còn sử dụng trong mã nguồn production.
 - **Tập trung hóa cổng giao tiếp API**: Toàn bộ các API calls và hằng số endpoint của Coordinator được quản lý tập trung và duy nhất tại `src/api/apiCoordinator.js`. Không tạo các file proxy/re-export dư thừa (như `coordinatorApi.js`).
 - **Không giữ các file CSS rỗng**: Mọi file `.css` phải gắn liền với component đang hoạt động và có nội dung styling thực tế. Không để lại các file stylesheet rỗng (chỉ chứa comment) trong ứng dụng.

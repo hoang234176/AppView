@@ -251,26 +251,40 @@ func ExecuteBatchSameDrive(rootPath string, items []BatchItem, destRelFolder str
 			// Move metadata and thumbnail
 			drive := configs.FindDriveForPath(rootPath)
 			newRelPath := filepath.ToSlash(filepath.Join(cleanDest, fileName))
-			_ = metadata.MoveItemMetadata(drive.ID, item.Path, newRelPath, cleanDest)
-			srcParent := filepath.ToSlash(filepath.Dir(item.Path))
+			srcParent := filepath.ToSlash(filepath.Dir(cleanSrc))
 			if srcParent == "." {
 				srcParent = ""
 			}
-			_ = metadata.InvalidateFolderMeta(drive.ID, srcParent)
-			_ = metadata.InvalidateFolderMeta(drive.ID, cleanDest)
 
 			if info.IsDir() {
-				oldThumb := filepath.Join(rootPath, ".thumbnails", filepath.FromSlash(item.Path))
+				// Cập nhật toàn bộ các bản ghi con và thư mục trong SQLite
+				_ = metadata.RenameFolderMetadata(drive.ID, cleanSrc, newRelPath)
+				_ = metadata.InvalidateFolderMeta(drive.ID, cleanSrc)
+				_ = metadata.InvalidateFolderMeta(drive.ID, newRelPath)
+				_ = metadata.InvalidateFolderMeta(drive.ID, srcParent)
+				_ = metadata.InvalidateFolderMeta(drive.ID, cleanDest)
+
+				oldThumb := filepath.Join(rootPath, ".thumbnails", filepath.FromSlash(cleanSrc))
 				newThumb := filepath.Join(rootPath, ".thumbnails", filepath.FromSlash(newRelPath))
 				if _, statErr := os.Stat(oldThumb); statErr == nil {
 					_ = os.MkdirAll(filepath.Dir(newThumb), 0755)
+					if _, destStat := os.Stat(newThumb); destStat == nil {
+						_ = os.RemoveAll(newThumb)
+					}
 					_ = os.Rename(oldThumb, newThumb)
 				}
 			} else {
-				oldThumb := filepath.Join(rootPath, ".thumbnails", filepath.FromSlash(item.Path)+".jpg")
+				_ = metadata.MoveItemMetadata(drive.ID, cleanSrc, newRelPath, cleanDest)
+				_ = metadata.InvalidateFolderMeta(drive.ID, srcParent)
+				_ = metadata.InvalidateFolderMeta(drive.ID, cleanDest)
+
+				oldThumb := filepath.Join(rootPath, ".thumbnails", filepath.FromSlash(cleanSrc)+".jpg")
 				newThumb := filepath.Join(rootPath, ".thumbnails", filepath.FromSlash(newRelPath)+".jpg")
 				if _, statErr := os.Stat(oldThumb); statErr == nil {
 					_ = os.MkdirAll(filepath.Dir(newThumb), 0755)
+					if _, destStat := os.Stat(newThumb); destStat == nil {
+						_ = os.Remove(newThumb)
+					}
 					_ = os.Rename(oldThumb, newThumb)
 				}
 			}
@@ -419,15 +433,19 @@ func ExecuteBatchCrossDrive(srcRoot string, destRoot string, items []BatchItem, 
 					LogError("[BATCH CROSS-DRIVE] Đã sao chép xong nhưng lỗi xóa thư mục nguồn %s: %v", srcFull, err)
 				}
 
-				oldThumb := filepath.Join(srcRoot, ".thumbnails", filepath.FromSlash(item.Path))
+				oldThumb := filepath.Join(srcRoot, ".thumbnails", filepath.FromSlash(cleanSrc))
 				newThumb := filepath.Join(destRoot, ".thumbnails", filepath.FromSlash(newRelPath))
 				if _, statErr := os.Stat(oldThumb); statErr == nil {
 					_ = os.MkdirAll(filepath.Dir(newThumb), 0755)
+					if _, destStat := os.Stat(newThumb); destStat == nil {
+						_ = os.RemoveAll(newThumb)
+					}
 					var dummy int64
 					_ = copyDirWithProgress(oldThumb, newThumb, nil, &dummy)
 					_ = os.RemoveAll(oldThumb)
 				}
-				_ = metadata.DeleteFolderMetadata(srcDrive.ID, item.Path)
+				_ = metadata.DeleteFolderMetadata(srcDrive.ID, cleanSrc)
+				_ = metadata.InvalidateFolderMeta(destDrive.ID, newRelPath)
 			} else {
 				if err := copyFileWithProgress(srcFull, destFull, onProgress, &copiedBytes); err != nil {
 					return fmt.Errorf("lỗi di chuyển file (giai đoạn sao chép) %s sang %s: %w", srcFull, destFull, err)
@@ -436,17 +454,20 @@ func ExecuteBatchCrossDrive(srcRoot string, destRoot string, items []BatchItem, 
 					LogError("[BATCH CROSS-DRIVE] Đã sao chép xong nhưng lỗi xóa file nguồn %s: %v", srcFull, err)
 				}
 
-				oldThumb := filepath.Join(srcRoot, ".thumbnails", filepath.FromSlash(item.Path)+".jpg")
+				oldThumb := filepath.Join(srcRoot, ".thumbnails", filepath.FromSlash(cleanSrc)+".jpg")
 				newThumb := filepath.Join(destRoot, ".thumbnails", filepath.FromSlash(newRelPath)+".jpg")
 				if _, statErr := os.Stat(oldThumb); statErr == nil {
 					_ = os.MkdirAll(filepath.Dir(newThumb), 0755)
+					if _, destStat := os.Stat(newThumb); destStat == nil {
+						_ = os.Remove(newThumb)
+					}
 					var dummy int64
 					_ = copyFileWithProgress(oldThumb, newThumb, nil, &dummy)
 					_ = os.Remove(oldThumb)
 				}
-				_ = metadata.DeleteItemMetadata(srcDrive.ID, item.Path)
+				_ = metadata.DeleteItemMetadata(srcDrive.ID, cleanSrc)
 			}
-			srcParent := filepath.ToSlash(filepath.Dir(item.Path))
+			srcParent := filepath.ToSlash(filepath.Dir(cleanSrc))
 			if srcParent == "." {
 				srcParent = ""
 			}

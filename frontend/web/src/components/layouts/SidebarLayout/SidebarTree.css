@@ -273,6 +273,19 @@
   color: #0a84ff;
 }
 
+.sidebar-tree__item--cut {
+  opacity: 0.5;
+}
+
+/* Thư mục đang sao chép: làm mờ nhẹ tên và icon */
+.sidebar-tree__item--copying .sidebar-tree__name {
+  opacity: 0.55;
+}
+
+.sidebar-tree__item--copying .sidebar-tree__icon {
+  opacity: 0.85;
+}
+
 /* Nút chevron xoay */
 .sidebar-tree__chevron {
   width: 20px;

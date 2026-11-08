@@ -134,6 +134,40 @@ func (s *folderRpcMockSender) Send(msg protocol.Message) error {
 				Result: resRaw,
 			})
 		}(msg.TaskID)
+	} else if msg.Type == protocol.FolderCopy {
+		go func(taskID string) {
+			res := protocol.FolderCopyResult{
+				SrcDrive:  "SSD",
+				SrcPath:   "test/src",
+				DestDrive: "SSD",
+				DestPath:  "test/dest",
+				NewPath:   "test/dest/src",
+				Copied:    true,
+			}
+			resRaw, _ := json.Marshal(res)
+			s.coordinator.ResolveRPC(taskID, protocol.Message{
+				Type:   protocol.FolderCopy,
+				TaskID: taskID,
+				Result: resRaw,
+			})
+		}(msg.TaskID)
+	} else if msg.Type == protocol.FolderMove {
+		go func(taskID string) {
+			res := protocol.FolderMoveResult{
+				SrcDrive:  "SSD",
+				SrcPath:   "test/src",
+				DestDrive: "SSD",
+				DestPath:  "test/dest",
+				NewPath:   "test/dest/src",
+				Moved:     true,
+			}
+			resRaw, _ := json.Marshal(res)
+			s.coordinator.ResolveRPC(taskID, protocol.Message{
+				Type:   protocol.FolderMove,
+				TaskID: taskID,
+				Result: resRaw,
+			})
+		}(msg.TaskID)
 	}
 	return nil
 }
@@ -366,5 +400,63 @@ func TestDeleteFolderRootRejected(t *testing.T) {
 	mux.ServeHTTP(response, httptest.NewRequest(http.MethodDelete, "/api/v1/folder?drive=SSD&path=", nil))
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 Bad Request, got %d: %s", response.Code, response.Body.String())
+	}
+}
+
+func TestCopyFolderSuccess(t *testing.T) {
+	coordinator := service.New(worker.NewRegistry(), task.NewRegistry(), scheduler.New(), 2)
+	sender := &folderRpcMockSender{coordinator: coordinator}
+	if err := coordinator.RegisterWorker("storage-worker-1", []protocol.Capability{protocol.DownloadFile}, sender); err != nil {
+		t.Fatal(err)
+	}
+
+	mux := http.NewServeMux()
+	Register(mux, coordinator)
+
+	payload := `{"src_drive":"SSD","src_path":"test/src","dest_drive":"SSD","dest_path":"test/dest","type":"folder"}`
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/v1/folder/copy", strings.NewReader(payload)))
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d: %s", response.Code, response.Body.String())
+	}
+
+	var body struct {
+		Message string                     `json:"message"`
+		Data    *protocol.FolderCopyResult `json:"data"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatalf("failed to parse JSON response: %v", err)
+	}
+	if body.Data == nil || !body.Data.Copied || body.Data.NewPath != "test/dest/src" {
+		t.Fatalf("expected copied true and NewPath 'test/dest/src', got %+v", body.Data)
+	}
+}
+
+func TestMoveFolderSuccess(t *testing.T) {
+	coordinator := service.New(worker.NewRegistry(), task.NewRegistry(), scheduler.New(), 2)
+	sender := &folderRpcMockSender{coordinator: coordinator}
+	if err := coordinator.RegisterWorker("storage-worker-1", []protocol.Capability{protocol.DownloadFile}, sender); err != nil {
+		t.Fatal(err)
+	}
+
+	mux := http.NewServeMux()
+	Register(mux, coordinator)
+
+	payload := `{"src_drive":"SSD","src_path":"test/src","dest_drive":"SSD","dest_path":"test/dest","type":"folder"}`
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/v1/folder/move", strings.NewReader(payload)))
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d: %s", response.Code, response.Body.String())
+	}
+
+	var body struct {
+		Message string                     `json:"message"`
+		Data    *protocol.FolderMoveResult `json:"data"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatalf("failed to parse JSON response: %v", err)
+	}
+	if body.Data == nil || !body.Data.Moved || body.Data.NewPath != "test/dest/src" {
+		t.Fatalf("expected moved true and NewPath 'test/dest/src', got %+v", body.Data)
 	}
 }

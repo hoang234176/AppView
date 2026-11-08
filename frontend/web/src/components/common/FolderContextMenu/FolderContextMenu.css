@@ -1,18 +1,18 @@
 /* Folder Context Menu — macOS Flat Finder Style (Zero Blur, Zero Unnecessary Padding) */
 .folder-context-menu {
   position: fixed;
-  min-width: 180px;
+  min-width: 240px;
   background-color: #ffffff;
   border: 1px solid rgba(0, 0, 0, 0.12);
-  border-radius: 8px;
+  border-radius: 10px;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
-  padding: 4px;
+  padding: 6px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   z-index: 99999;
   user-select: none;
-  animation: folderMenuFadeIn 0.1s ease-out;
+  animation: folderMenuFadeIn 0.12s ease-out;
 }
 
 :is(.dark, :root.dark) .folder-context-menu {
@@ -24,7 +24,7 @@
 @keyframes folderMenuFadeIn {
   from {
     opacity: 0;
-    transform: scale(0.97) translateY(-3px);
+    transform: scale(0.97) translateY(-4px);
   }
   to {
     opacity: 1;
@@ -37,14 +37,14 @@
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 7px 10px;
+  gap: 12px;
+  padding: 8px 12px;
   border: none;
-  border-radius: 6px;
+  border-radius: 7px;
   background: transparent;
   color: #1e293b;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   font-weight: 450;
   line-height: 1.2;
   text-align: left;
@@ -58,14 +58,14 @@
   color: #f1f5f9;
 }
 
-.folder-context-menu__item:hover {
+.folder-context-menu__item:hover:not(:disabled):not(.folder-context-menu__item--disabled) {
   background-color: #007aff;
   color: #ffffff !important;
 }
 
 .folder-context-menu__icon {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -83,15 +83,23 @@
   white-space: nowrap;
 }
 
+/* Mục bị vô hiệu hóa (Disabled) */
+.folder-context-menu__item:disabled,
+.folder-context-menu__item--disabled {
+  opacity: 0.38;
+  cursor: default;
+  pointer-events: none;
+}
+
 /* Đường kẻ phân cách */
 .folder-context-menu__divider {
   height: 1px;
+  margin: 5px 8px;
   background-color: rgba(0, 0, 0, 0.08);
-  margin: 4px 6px;
 }
 
 :is(.dark, :root.dark) .folder-context-menu__divider {
-  background-color: rgba(255, 255, 255, 0.1);
+  background-color: rgba(255, 255, 255, 0.12);
 }
 
 /* Hành động xóa (Delete danger) */

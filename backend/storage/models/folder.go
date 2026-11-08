@@ -1,11 +1,14 @@
 package models
 
+import "time"
+
 // FolderItem đại diện cho 1 thư mục con cấp 1
 type FolderItem struct {
-	Name     string   `json:"name"`               // Tên thư mục (vd: "school", "travel")
-	Path     string   `json:"path"`               // Đường dẫn tương đối (vd: "school")
-	Type     string   `json:"type"`               // Luôn là "folder"
-	Previews []string `json:"previews,omitempty"` // 1-2 ảnh preview (thumbnail URLs)
+	Name     string    `json:"name"`               // Tên thư mục (vd: "school", "travel")
+	Path     string    `json:"path"`               // Đường dẫn tương đối (vd: "school")
+	Type     string    `json:"type"`               // Luôn là "folder"
+	Previews []string  `json:"previews,omitempty"` // 1-2 ảnh preview (thumbnail URLs)
+	ModTime  time.Time `json:"mod_time,omitempty"` // Thời gian sửa đổi cuối cùng
 }
 
 // FolderNode dùng cho cây danh mục đệ quy (Sidebar)

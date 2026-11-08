@@ -1,0 +1,51 @@
+/* CircularCopyProgressIcon - Icon tiến trình sao chép kiểu kim đồng hồ macOS Finder */
+.circular-copy-icon {
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+}
+
+.circular-copy-icon__track {
+  fill: none;
+  stroke: #64748b;
+  opacity: 0.25;
+}
+
+:is(.dark, :root.dark) .circular-copy-icon__track {
+  stroke: #94a3b8;
+  opacity: 0.25;
+}
+
+.circular-copy-icon__pie {
+  fill: #64748b;
+  opacity: 0.8;
+  transition: d 0.15s ease-out;
+}
+
+:is(.dark, :root.dark) .circular-copy-icon__pie {
+  fill: #94a3b8;
+  opacity: 0.8;
+}
+
+.circular-copy-icon__needle {
+  stroke: #64748b;
+  opacity: 0.8;
+  transform-origin: 12px 12px;
+  animation: circular-copy-needle 1.2s linear infinite;
+}
+
+:is(.dark, :root.dark) .circular-copy-icon__needle {
+  stroke: #94a3b8;
+  opacity: 0.8;
+}
+
+@keyframes circular-copy-needle {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}

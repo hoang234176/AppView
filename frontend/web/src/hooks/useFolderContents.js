@@ -6,6 +6,14 @@ import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
 // Custom Hook quản lý nội dung thư mục (folders, pictures, videos) từ Coordinator
 // Tuyệt đối không lưu trữ bất kỳ Cache hay biến bộ nhớ dùng chung nào (No Cache)
 
+function normalizeDriveId(drive) {
+  if (!drive) return '';
+  const s = String(drive).trim().toUpperCase();
+  if (s === 'DRIVE-1') return 'HDD';
+  if (s === 'DRIVE-2') return 'SSD';
+  return s;
+}
+
 /**
  * Custom Hook quản lý nội dung thư mục (folders, pictures, videos) từ Coordinator
  * Tuân thủ Quy tắc 8, 9, 10 của frontend/web/AGENTS.md
@@ -181,41 +189,81 @@ export default function useFolderContents(driveId = 'SSD', currentPath = '') {
   useEffect(() => {
     if (!hasServerConnection) return;
     let isMounted = true;
+    let reconnectTimer = null;
     const { host, port } = resolveCoordinatorHostPort(serverConfig);
     if (!host || !port) return;
 
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const wsUrl = `${wsProtocol}//${host}:${port}/ws/events`;
 
-    try {
-      const ws = new WebSocket(wsUrl);
-      wsRef.current = ws;
+    const connectWebSocket = () => {
+      if (!isMounted) return;
 
-      ws.onmessage = (event) => {
-        if (!isMounted) return;
-        try {
-          const message = JSON.parse(event.data);
-          if (message?.type === 'filesystem_event') {
-            const fsEvent = message?.event;
-            const targetDrive = fsEvent?.drive || normalizedDriveId;
-            if (targetDrive === normalizedDriveId) {
-              fetchContents(normalizedDriveId, cleanPath, true);
+      try {
+        const ws = new WebSocket(wsUrl);
+        wsRef.current = ws;
+
+        ws.onmessage = (event) => {
+          if (!isMounted) return;
+          try {
+            const message = JSON.parse(event.data);
+            if (message?.type === 'filesystem_event') {
+              const fsEvent = message?.event;
+              const eventDrive = normalizeDriveId(fsEvent?.drive);
+              const currentDrive = normalizeDriveId(normalizedDriveId);
+              if (!eventDrive || eventDrive === currentDrive) {
+                fetchContents(normalizedDriveId, cleanPath, true);
+              }
+            } else if (message?.type === 'batch_job_progress') {
+              const job = message?.batchJob || message?.batch_job_progress;
+              if (job) {
+                window.dispatchEvent(
+                  new CustomEvent('folder-copying-progress', {
+                    detail: {
+                      id: job.id,
+                      name: job.target_name || job.source_name,
+                      targetName: job.target_name,
+                      sourceName: job.source_name,
+                      itemType: job.item_type || 'folder',
+                      destDrive: job.dest_drive,
+                      destPath: job.dest_folder,
+                      progress: typeof job.percent === 'number' ? job.percent : 0,
+                      status: job.status,
+                      totalBytes: job.total_bytes,
+                      copiedBytes: job.copied_bytes,
+                    },
+                  })
+                );
+              }
             }
+          } catch {
+            // Bỏ qua lỗi JSON
           }
-        } catch {
-          // Bỏ qua lỗi JSON
-        }
-      };
+        };
 
-      ws.onerror = () => {
-        ws.close();
-      };
-    } catch {
-      // Bỏ qua lỗi kết nối
-    }
+        ws.onclose = () => {
+          if (!isMounted) return;
+          // Tự động kết nối lại sau 2 giây nếu server khởi động lại hoặc ngắt kết nối
+          reconnectTimer = setTimeout(connectWebSocket, 2000);
+        };
+
+        ws.onerror = () => {
+          ws.close();
+        };
+      } catch {
+        if (isMounted) {
+          reconnectTimer = setTimeout(connectWebSocket, 2000);
+        }
+      }
+    };
+
+    connectWebSocket();
 
     return () => {
       isMounted = false;
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+      }
       if (wsRef.current) {
         wsRef.current.close();
         wsRef.current = null;
@@ -249,6 +297,7 @@ export default function useFolderContents(driveId = 'SSD', currentPath = '') {
     pictures: currentData?.pictures || [],
     videos: currentData?.videos || [],
     isLoading,
+    isSyncing,
     isRefreshing: isLoading && Boolean(currentData),
     error,
     refreshContents: () => fetchContents(normalizedDriveId, cleanPath),

@@ -26,6 +26,7 @@ It MUST NOT resolve URLs, download files, process media, access local storage, o
 - Worker protocol changes MUST be reflected in `docs/PROTOCOL.md` and checked against all affected workers.
 - DO NOT send raw file bytes or local filesystem paths over worker WebSockets.
 - Workers register capabilities; Coordinator assigns only to idle workers with a matching capability.
+- **Worker RPC Handling Invariant (User Mandatory Rule)**: Every RPC request dispatched to a worker (e.g. `folder.copy`, `folder.create`, `folder.rename`, `folder.delete`, `folder.tree`, `folder.contents`, `cookie.get`, `session.get`, etc.) MUST have its response message type explicitly registered in the `handleMessage` switch statement in `internal/websocket/server.go` calling `s.coordinator.ResolveRPC(message.TaskID, message)`. NEVER omit RPC response types, as doing so rejects worker responses with `unsupported message type` and indefinitely hangs the originating HTTP request.
 
 ## Task lifecycle
 

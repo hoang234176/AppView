@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	_ "modernc.org/sqlite"
 )
@@ -364,6 +365,8 @@ func RenameFolderMetadata(drive, oldFolder, newFolder string) error {
 
 	oldPrefix := oldClean + "/"
 	newPrefix := newClean + "/"
+	// SQLite substr() uses 1-based character (rune) indices, not byte lengths
+	oldPrefixRuneCount := utf8.RuneCountInString(oldPrefix)
 	now := time.Now().Unix()
 
 	// 1. Direct children whose folder == oldClean
@@ -373,7 +376,7 @@ func RenameFolderMetadata(drive, oldFolder, newFolder string) error {
 		    path = ? || substr(path, ?),
 		    updated_at = ?
 		WHERE drive = ? AND folder = ?`,
-		newClean, newPrefix, len(oldPrefix)+1, now, drive, oldClean)
+		newClean, newPrefix, oldPrefixRuneCount+1, now, drive, oldClean)
 	if err != nil {
 		return err
 	}
@@ -385,15 +388,17 @@ func RenameFolderMetadata(drive, oldFolder, newFolder string) error {
 		    path = ? || substr(path, ?),
 		    updated_at = ?
 		WHERE drive = ? AND folder LIKE ?`,
-		newPrefix, len(oldPrefix)+1, newPrefix, len(oldPrefix)+1, now, drive, oldClean+"/%")
+		newPrefix, oldPrefixRuneCount+1, newPrefix, oldPrefixRuneCount+1, now, drive, oldClean+"/%")
 	if err != nil {
 		return err
 	}
 
-	// 3. Update folder_meta for direct folder
+	// 3. Update folder_meta for direct folder (reset previews so they will be refreshed with new paths)
 	_, err = db.Exec(`
 		UPDATE folder_meta
 		SET folder = ?,
+		    previews = '[]',
+		    scanned_counts = 0,
 		    updated_at = ?
 		WHERE drive = ? AND folder = ?`,
 		newClean, now, drive, oldClean)
@@ -405,9 +410,11 @@ func RenameFolderMetadata(drive, oldFolder, newFolder string) error {
 	_, err = db.Exec(`
 		UPDATE folder_meta
 		SET folder = ? || substr(folder, ?),
+		    previews = '[]',
+		    scanned_counts = 0,
 		    updated_at = ?
 		WHERE drive = ? AND folder LIKE ?`,
-		newPrefix, len(oldPrefix)+1, now, drive, oldClean+"/%")
+		newPrefix, oldPrefixRuneCount+1, now, drive, oldClean+"/%")
 	return err
 }
 

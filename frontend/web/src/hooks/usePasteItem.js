@@ -1,0 +1,170 @@
+import { useState, useCallback } from 'react';
+import useLayout from './useLayout';
+import { copyFolderApi, moveFolderApi } from '../api/apiCoordinator';
+import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
+
+/**
+ * Custom Hook quản lý hành động Paste (Sao chép hoặc Di chuyển thư mục/tập tin đến vị trí đích qua API)
+ * Quản lý trạng thái sao chép/di chuyển chuẩn xác từ Backend qua WebSocket (không giả lập UI)
+ * Tuân thủ Quy tắc 8 (try...catch...finally), 9, 10, 13, 14 và 15 của frontend/web/AGENTS.md
+ */
+export default function usePasteItem() {
+  const {
+    serverConfig,
+    hasServerConnection,
+    triggerNotification,
+    copiedItem,
+    clearCopiedItem,
+  } = useLayout();
+
+  const [isPasting, setIsPasting] = useState(false);
+
+  const handlePaste = useCallback(
+    async (destDrive, destPath) => {
+      const srcPath = String(copiedItem?.path || copiedItem?.srcPath || '').trim();
+      const srcDrive = String(copiedItem?.drive || copiedItem?.srcDrive || 'HDD').trim();
+
+      if (!copiedItem || !srcPath) {
+        triggerNotification({
+          type: 'warning',
+          title: 'No Item in Clipboard',
+          message: 'Please cut or copy a folder or file first before pasting.',
+        });
+        return false;
+      }
+
+      if (!hasServerConnection) {
+        triggerNotification({
+          type: 'error',
+          title: 'Not Connected',
+          message: 'Server is not connected. Please check Server Connection settings.',
+        });
+        return false;
+      }
+
+      const { host, port } = resolveCoordinatorHostPort(serverConfig);
+      if (!host || !port) {
+        triggerNotification({
+          type: 'error',
+          title: 'Configuration Error',
+          message: 'Server host or port is missing from session.',
+        });
+        return false;
+      }
+
+      const targetDestDrive = String(destDrive || srcDrive || 'HDD').trim();
+      const targetDestPath = String(destPath || '').trim();
+      const itemName = copiedItem.name || (srcPath ? srcPath.split('/').filter(Boolean).pop() : 'Untitled');
+      const itemType = copiedItem.type || 'folder';
+      const isCut = copiedItem.mode === 'cut';
+
+      if (isCut) {
+        const cleanSrc = srcPath.replace(/^\/+|\/+$/g, '');
+        const srcParent = cleanSrc.includes('/') ? cleanSrc.substring(0, cleanSrc.lastIndexOf('/')) : '';
+        const cleanDest = targetDestPath.replace(/^\/+|\/+$/g, '');
+        if (srcDrive.toLowerCase() === targetDestDrive.toLowerCase() && srcParent === cleanDest) {
+          triggerNotification({
+            type: 'warning',
+            title: 'Same Location',
+            message: 'Source and destination are the same.',
+          });
+          return false;
+        }
+      }
+
+      setIsPasting(true);
+
+      try {
+        const payload = {
+          src_drive: srcDrive,
+          src_path: srcPath,
+          dest_drive: targetDestDrive,
+          dest_path: targetDestPath,
+          type: itemType,
+        };
+
+        const res = isCut
+          ? await moveFolderApi(host, port, payload)
+          : await copyFolderApi(host, port, payload);
+
+        if (!res.ok) {
+          if (res.isConflict) {
+            // Phát hiện trùng tên: Mở bảng xác nhận ConflictModal
+            window.dispatchEvent(
+              new CustomEvent('open-conflict-modal', {
+                detail: {
+                  name: itemName,
+                  type: itemType,
+                  srcDrive,
+                  srcPath,
+                  destDrive: targetDestDrive,
+                  destPath: targetDestPath,
+                  mode: isCut ? 'cut' : 'copy',
+                },
+              })
+            );
+            return false;
+          }
+
+          triggerNotification({
+            type: 'error',
+            title: isCut ? 'Move Failed' : 'Paste Failed',
+            message: res.error || (isCut ? `Failed to move "${itemName}".` : `Failed to paste "${itemName}".`),
+          });
+          return false;
+        }
+
+        // Đồng bộ tức thì cấu trúc cây thư mục và danh sách nội dung
+        window.dispatchEvent(new CustomEvent('refresh-tree'));
+        window.dispatchEvent(new CustomEvent('refresh-contents'));
+
+        if (isCut) {
+          clearCopiedItem();
+          if (itemType === 'folder') {
+            const finalNewPath = targetDestPath ? `${targetDestPath}/${itemName}` : itemName;
+            window.dispatchEvent(
+              new CustomEvent('folder-moved', {
+                detail: {
+                  oldPath: srcPath,
+                  newPath: finalNewPath,
+                  drive: targetDestDrive,
+                },
+              })
+            );
+          }
+          triggerNotification({
+            type: 'success',
+            title: 'Moved Successfully',
+            message: `Moved "${itemName}" successfully.`,
+          });
+        } else {
+          triggerNotification({
+            type: 'success',
+            title: 'Pasted Successfully',
+            message: `Pasted "${itemName}" successfully.`,
+          });
+        }
+
+        return true;
+      } catch (err) {
+        triggerNotification({
+          type: 'error',
+          title: isCut ? 'Move Failed' : 'Paste Failed',
+          message: err.message || (isCut ? 'An unexpected error occurred while moving.' : 'An unexpected error occurred while pasting.'),
+        });
+        return false;
+      } finally {
+        setIsPasting(false);
+      }
+    },
+    [copiedItem, clearCopiedItem, hasServerConnection, serverConfig, triggerNotification]
+  );
+
+  return {
+    isPasting,
+    canPaste: Boolean(copiedItem && (copiedItem.path || copiedItem.srcPath)),
+    copiedItem,
+    clipboardItem: copiedItem,
+    handlePaste,
+  };
+}

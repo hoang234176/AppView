@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import useLazyViewport from '../../../hooks/useLazyViewport';
+import useLayout from '../../../hooks/useLayout';
 import FolderPreviewIcon from '../../../assets/icons/FolderPreviewIcon';
 import FoldedDocIcon from '../../../assets/icons/FoldedDocIcon';
 import PlayIcon from '../../../assets/icons/PlayIcon';
@@ -30,12 +31,28 @@ function formatDisplayName(name, isFolder) {
  * Hỗ trợ Khối Icon Dự phòng (Fallback) khi không tải được thumbnail
  */
 function MediaCard({ item, isSelected = false, onClick, onDoubleClick, onSelect }) {
+  const { copiedItem } = useLayout();
   const [cardRef, isVisible] = useLazyViewport();
   const [imgError, setImgError] = useState(false);
+  const [prevThumb, setPrevThumb] = useState(item?.thumbnail_url || item?.url);
+
+  // Tự động làm mới trạng thái lỗi ảnh trong render phase khi URL thumbnail/ảnh thay đổi (chuẩn React)
+  const currentThumb = item?.thumbnail_url || item?.url;
+  if (currentThumb !== prevThumb) {
+    setPrevThumb(currentThumb);
+    setImgError(false);
+  }
+
+  const isCut = Boolean(
+    copiedItem?.mode === 'cut' &&
+    copiedItem?.path === item?.path &&
+    (!copiedItem?.drive || !item?.drive || copiedItem.drive.toLowerCase() === item.drive.toLowerCase())
+  );
 
   const isFolder = item?.type === 'folder';
   const isVideo = item?.type === 'video';
   const isPicture = item?.type === 'picture';
+  const isCopying = Boolean(item?.isCopying);
 
   const hasThumb = Boolean(item?.thumbnail_url || item?.url) && !imgError;
 
@@ -45,53 +62,59 @@ function MediaCard({ item, isSelected = false, onClick, onDoubleClick, onSelect 
 
   if (!item) return null;
 
-  const handleFolderContextMenu = (e) => {
-    if (isFolder) {
-      e.preventDefault();
-      e.stopPropagation();
-      if (onSelect) {
-        onSelect(item, e);
-      }
-      window.dispatchEvent(new CustomEvent('close-more-menu'));
-      window.dispatchEvent(
-        new CustomEvent('open-folder-context-menu', {
-          detail: {
-            clientX: e.clientX,
-            clientY: e.clientY,
-            target: {
-              name: item.name,
-              path: item.path,
-              type: 'folder',
-            },
+  const handleItemContextMenu = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (onSelect) {
+      onSelect(item, e);
+    }
+    window.dispatchEvent(new CustomEvent('close-more-menu'));
+    window.dispatchEvent(
+      new CustomEvent('open-folder-context-menu', {
+        detail: {
+          clientX: e.clientX,
+          clientY: e.clientY,
+          target: {
+            ...item,
+            name: item.name,
+            path: item.path,
+            type: item.type || (isFolder ? 'folder' : (isPicture ? 'picture' : 'video')),
+            drive: item.drive,
           },
-        })
-      );
-    }
-  };
-
-  const handleCardContextMenu = (e) => {
-    if (isFolder && isSelected) {
-      handleFolderContextMenu(e);
-    }
+        },
+      })
+    );
   };
 
   return (
     <div
       ref={cardRef}
-      className={`media-card media-card--${item.type} ${isSelected ? 'media-card--selected' : ''} ${item?.isJustCreated ? 'media-card--just-created' : ''}`}
+      className={`media-card media-card--${item.type} ${isSelected ? 'media-card--selected' : ''} ${item?.isJustCreated ? 'media-card--just-created' : ''} ${isCopying ? 'media-card--copying' : ''} ${isCut ? 'media-card--cut' : ''}`}
       onClick={(e) => onClick && onClick(item, e)}
       onDoubleClick={(e) => onDoubleClick && onDoubleClick(item, e)}
-      onContextMenu={handleCardContextMenu}
+      onContextMenu={handleItemContextMenu}
       title={item.name}
     >
       <div className="media-card__body">
         {isFolder && (
           <div className="media-card__folder-wrapper">
-            <FolderPreviewIcon
-              previews={item.previews}
-              isVisible={isVisible}
-              onContextMenu={handleFolderContextMenu}
-            />
+            <div className={`media-card__folder-icon-container ${isCopying ? 'media-card__folder-icon-container--copying' : ''}`}>
+              <FolderPreviewIcon
+                previews={item.previews}
+                isVisible={isVisible}
+                onContextMenu={handleItemContextMenu}
+              />
+            </div>
+            {isCopying && (
+              <div className="media-card__copy-progress" aria-hidden="true">
+                <div
+                  className={`media-card__copy-progress-bar ${typeof item.copyProgress !== 'number' ? 'media-card__copy-progress-bar--indeterminate' : ''}`}
+                  style={{
+                    width: `${typeof item.copyProgress === 'number' ? Math.min(100, Math.max(0, item.copyProgress)) : 100}%`,
+                  }}
+                />
+              </div>
+            )}
           </div>
         )}
 
@@ -141,7 +164,7 @@ function MediaCard({ item, isSelected = false, onClick, onDoubleClick, onSelect 
         <span
           className="media-card__name"
           title={item.name}
-          onContextMenu={isFolder ? handleFolderContextMenu : undefined}
+          onContextMenu={handleItemContextMenu}
         >
           {displayName}
         </span>

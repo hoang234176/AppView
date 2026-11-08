@@ -137,10 +137,17 @@
   color: #f1f5f9;
 }
 
-.header-more-menu__item:hover,
+.header-more-menu__item:hover:not(:disabled):not(.header-more-menu__item--disabled),
 .header-more-menu__item--submenu-active {
   background-color: #007aff;
   color: #ffffff !important;
+}
+
+.header-more-menu__item:disabled,
+.header-more-menu__item--disabled {
+  opacity: 0.38;
+  cursor: default;
+  pointer-events: none;
 }
 
 .header-more-menu__icon {
@@ -212,6 +219,25 @@
 
 .header-more-submenu--left {
   right: calc(100% + 7px);
+}
+
+/* Invisible Bridge ngăn việc mất hover khi rê chuột qua khoảng hở 7px hoặc di chuyển chéo */
+.header-more-submenu::before {
+  content: '';
+  position: absolute;
+  top: -8px;
+  bottom: -8px;
+  width: 16px;
+  pointer-events: auto;
+  cursor: default;
+}
+
+.header-more-submenu--right::before {
+  left: -14px;
+}
+
+.header-more-submenu--left::before {
+  right: -14px;
 }
 
 :is(.dark, :root.dark) .header-more-submenu {
