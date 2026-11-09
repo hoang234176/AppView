@@ -7,23 +7,25 @@ import usePasteItem from './usePasteItem';
  * Tuân thủ Quy tắc 8, 9, 10, 14 và 15 của frontend/web/AGENTS.md
  */
 export default function useFolderContextMenu() {
-  const { openRenameFolder, openGetInfo, openDeleteFolder, copyItem, cutItem, copyToClipboard } = useLayout();
-  const { canPaste, isPasting, handlePaste } = usePasteItem();
+  const { openRenameFolder, openGetInfo, openDeleteFolder, copyItem, cutItem, copyToClipboard, copyFolders } = useLayout();
+  const { canPaste, isPasting, copiedCount, handlePaste } = usePasteItem();
   const [isOpen, setIsOpen] = useState(false);
   const [menuPos, setMenuPos] = useState({ x: 0, y: 0 });
   const [targetFolder, setTargetFolder] = useState(null);
+  const [selectedItems, setSelectedItems] = useState([]);
   const menuRef = useRef(null);
 
   const handleClose = useCallback(() => {
     setIsOpen(false);
     setTargetFolder(null);
+    setSelectedItems([]);
     window.dispatchEvent(new CustomEvent('folder-context-menu-closed'));
   }, []);
 
   // Lắng nghe sự kiện mở menu từ click chuột phải vào thư mục
   useEffect(() => {
     const handleOpen = (e) => {
-      const { clientX, clientY, target } = e.detail || {};
+      const { clientX, clientY, target, selectedItems: items } = e.detail || {};
       const menuWidth = 240;
       const approxHeight = 280;
 
@@ -36,6 +38,7 @@ export default function useFolderContextMenu() {
         y: Math.max(12, y),
       });
       setTargetFolder(target || null);
+      setSelectedItems(items || (target ? [target] : []));
       setIsOpen(true);
     };
 
@@ -101,7 +104,10 @@ export default function useFolderContextMenu() {
           cutItem(folder);
         }
       } else if (actionKey === 'copy' && folder) {
-        if (copyItem) {
+        const folderItems = selectedItems.filter((i) => !i.type || i.type === 'folder');
+        if (folderItems.length > 1 && copyFolders) {
+          copyFolders(folderItems);
+        } else if (copyItem) {
           copyItem(folder);
         } else if (copyToClipboard) {
           copyToClipboard(folder);
@@ -128,16 +134,18 @@ export default function useFolderContextMenu() {
         openDeleteFolder(folder);
       }
     },
-    [handleClose, cutItem, copyItem, copyToClipboard, openRenameFolder, openGetInfo, openDeleteFolder, canPaste, isPasting, handlePaste]
+    [handleClose, cutItem, copyItem, copyFolders, copyToClipboard, selectedItems, openRenameFolder, openGetInfo, openDeleteFolder, canPaste, isPasting, handlePaste]
   );
 
   return {
     isOpen,
     menuPos,
     targetFolder,
+    selectedItems,
     menuRef,
     canPaste,
     isPasting,
+    copiedCount,
     handleClose,
     handleAction,
   };

@@ -1,0 +1,17 @@
+/* Khung chữ nhật kéo chọn nhiều mục - Phỏng theo giao diện chuẩn macOS Finder */
+.contents-selection-box {
+  position: fixed;
+  pointer-events: none;
+  z-index: 30;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border-radius: 3px;
+  border: 1px solid rgba(0, 122, 255, 0.55);
+  background-color: rgba(0, 122, 255, 0.12);
+}
+
+:is(.dark, :root.dark) .contents-selection-box {
+  border-color: rgba(59, 130, 246, 0.65);
+  background-color: rgba(59, 130, 246, 0.18);
+}

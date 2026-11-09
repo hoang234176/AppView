@@ -1,19 +1,26 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useParams, useNavigate } from 'react-router-dom';
 import useFolderContents from '../../../../../hooks/useFolderContents';
 import useFolderGrouping from '../../../../../hooks/useFolderGrouping';
 import useFolderSizes from '../../../../../hooks/useFolderSizes';
 import useLayout from '../../../../../hooks/useLayout';
+import useDragSelect from '../../../../../hooks/useDragSelect';
+import usePasteItem from '../../../../../hooks/usePasteItem';
 import Loading from '../../../../common/Loading/Loading';
 import MediaCard from '../../../../common/MediaCard/MediaCard';
+import SelectionBox from '../../../../common/SelectionBox/SelectionBox';
 import TreeChevronIcon from '../../../../../assets/icons/TreeChevronIcon';
+import { isSelectAllShortcut, isCopyShortcut, isPasteShortcut, isCutShortcut, shouldBypassShortcut, selectAllItems, copySingleItem, cutSingleItem, pasteSingleItem } from '../../../../../utils/shortcuts/selectionShortcuts';
+import { copyMultipleFolders, pasteMultipleFolders } from '../../../../../utils/shortcuts/folderShortcuts';
 import './ContentsView.css';
 
 function ContentsView() {
   const { driveId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { searchQuery, clearSearchQuery, sortBy = 'name', activeCopyingJobs = [] } = useLayout();
+  const { searchQuery, clearSearchQuery, sortBy = 'name', activeCopyingJobs = [], isResizing = false, copyItem, cutItem, copyFolders, copiedItems = [] } = useLayout();
+  const { isPasting, handlePaste } = usePasteItem();
+  const containerRef = useRef(null);
 
   const queryParams = new URLSearchParams(location.search);
   const currentPath = queryParams.get('path') || '';
@@ -36,13 +43,13 @@ function ContentsView() {
 
   const currentViewKey = `${activeDrive}:${currentPath}`;
   const [prevViewKey, setPrevViewKey] = useState(currentViewKey);
-  const [selectedKey, setSelectedKey] = useState(null);
+  const [selectedKeys, setSelectedKeys] = useState(() => new Set());
   const [sessionCreatedFolders, setSessionCreatedFolders] = useState([]);
 
   // Tự động bỏ chọn và xóa danh sách thư mục tạm thời của phiên khi chuyển thư mục hoặc đổi ổ đĩa
   if (currentViewKey !== prevViewKey) {
     setPrevViewKey(currentViewKey);
-    setSelectedKey(null);
+    setSelectedKeys(new Set());
     setSessionCreatedFolders([]);
   }
 
@@ -215,13 +222,99 @@ function ContentsView() {
     currentViewKey,
   });
 
+  const handleClearSelection = useCallback(() => {
+    setSelectedKeys(new Set());
+  }, []);
+
+  // Hỗ trợ phím tắt Cmd+A (chọn tất cả), Cmd+C (sao chép), Cmd+X (cắt), Cmd+V (dán vào thư mục hiện tại)
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      try {
+        if (shouldBypassShortcut(e)) return;
+
+        if (isSelectAllShortcut(e)) {
+          e.preventDefault();
+          selectAllItems(displayItems, setSelectedKeys);
+        } else if (isCopyShortcut(e)) {
+          if (selectedKeys.size > 0) {
+            e.preventDefault();
+            const selectedFolders = displayItems.filter(
+              (i) => selectedKeys.has(i.itemKey) && (!i.type || i.type === 'folder')
+            );
+            if (selectedFolders.length > 1 && copyFolders) {
+              copyMultipleFolders({ folders: selectedFolders, copyFolders });
+            } else {
+              copySingleItem({ selectedKeys, displayItems, copyItem });
+            }
+          }
+        } else if (isCutShortcut(e)) {
+          if (selectedKeys.size > 0) {
+            e.preventDefault();
+            cutSingleItem({ selectedKeys, displayItems, cutItem });
+          }
+        } else if (isPasteShortcut(e)) {
+          if (!isPasting) {
+            e.preventDefault();
+            if (Array.isArray(copiedItems) && copiedItems.length > 1) {
+              pasteMultipleFolders({ handlePaste, activeDrive, currentPath });
+            } else {
+              pasteSingleItem({ handlePaste, activeDrive, currentPath });
+            }
+          }
+        }
+      } catch (err) {
+        console.error('[ContentsView] Error handling shortcut:', err);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [displayItems, selectedKeys, copyItem, copyFolders, cutItem, copiedItems, isPasting, handlePaste, activeDrive, currentPath]);
+
+  const handleItemContextMenu = useCallback((item, e) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    let targetKeys = selectedKeys;
+    if (!selectedKeys.has(item.itemKey)) {
+      targetKeys = new Set([item.itemKey]);
+      setSelectedKeys(targetKeys);
+    }
+
+    // Lọc danh sách các mục đang được chọn (chỉ dành cho thư mục khi chọn nhiều)
+    const selectedFolders = displayItems.filter(
+      (i) => targetKeys.has(i.itemKey) && (!i.type || i.type === 'folder')
+    );
+
+    window.dispatchEvent(new CustomEvent('close-more-menu'));
+    window.dispatchEvent(
+      new CustomEvent('open-folder-context-menu', {
+        detail: {
+          clientX: e.clientX,
+          clientY: e.clientY,
+          target: item,
+          selectedItems: selectedFolders.length > 0 ? selectedFolders : [item],
+        },
+      })
+    );
+  }, [selectedKeys, displayItems]);
+
+  const { isDragging, boxRef, handleMouseDown } = useDragSelect({
+    containerRef,
+    isSidebarResizing: isResizing,
+    onSelectionChange: setSelectedKeys,
+    onClearSelection: handleClearSelection,
+  });
+
   const handleItemClick = (item, e) => {
     e.stopPropagation();
-    if (selectedKey === item.itemKey && item.type === 'folder') {
+    if (selectedKeys.has(item.itemKey) && selectedKeys.size === 1 && item.type === 'folder') {
       // Đã chọn thư mục rồi click tiếp -> mở thư mục
       navigate(`/${activeDrive}?path=${encodeURIComponent(item.path)}`);
     } else {
-      setSelectedKey(item.itemKey);
+      setSelectedKeys(new Set([item.itemKey]));
     }
   };
 
@@ -233,15 +326,28 @@ function ContentsView() {
   };
 
   const handleSelect = (item) => {
-    setSelectedKey(item.itemKey);
+    setSelectedKeys((prev) => {
+      if (prev.has(item.itemKey)) return prev;
+      return new Set([item.itemKey]);
+    });
   };
 
   const handleBackgroundClick = () => {
-    setSelectedKey(null);
+    if (!isDragging) {
+      setSelectedKeys(new Set());
+    }
   };
 
   return (
-    <div className="contents-view" onClick={handleBackgroundClick}>
+    <div
+      ref={containerRef}
+      className="contents-view"
+      onMouseDown={handleMouseDown}
+      onClick={handleBackgroundClick}
+    >
+      {/* Khung chữ nhật kéo chọn nhiều mục */}
+      {isDragging && <SelectionBox ref={boxRef} />}
+
       {isSyncing || (isLoading && allItems.length === 0) || isSwitchingSort || isLoadingSizes ? (
         <div className="contents-loading">
           <Loading text="" size="md" />
@@ -295,10 +401,11 @@ function ContentsView() {
                         <MediaCard
                           key={item.itemKey}
                           item={item}
-                          isSelected={selectedKey === item.itemKey}
+                          isSelected={selectedKeys.has(item.itemKey)}
                           onClick={handleItemClick}
                           onDoubleClick={handleItemDoubleClick}
                           onSelect={handleSelect}
+                          onContextMenu={handleItemContextMenu}
                         />
                       ))}
                     </div>
@@ -312,10 +419,11 @@ function ContentsView() {
                 <MediaCard
                   key={item.itemKey}
                   item={item}
-                  isSelected={selectedKey === item.itemKey}
+                  isSelected={selectedKeys.has(item.itemKey)}
                   onClick={handleItemClick}
                   onDoubleClick={handleItemDoubleClick}
                   onSelect={handleSelect}
+                  onContextMenu={handleItemContextMenu}
                 />
               ))}
             </div>

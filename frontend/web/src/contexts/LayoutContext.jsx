@@ -61,6 +61,7 @@ export function LayoutProvider({ children }) {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [sortBy, setSortBy] = useState('name');
   const [copiedItem, setCopiedItem] = useState(null);
+  const [copiedItems, setCopiedItems] = useState([]);
   const copiedItemRef = useRef(null);
   useEffect(() => {
     copiedItemRef.current = copiedItem;
@@ -251,10 +252,31 @@ export function LayoutProvider({ children }) {
       url: item.url || '',
     };
     setCopiedItem(cleanItem);
+    setCopiedItems([cleanItem]);
     triggerNotification({
       type: 'success',
       title: 'Item Copied',
       message: `Ready to paste: "${cleanItem.name}"`,
+    });
+  }, [triggerNotification]);
+
+  const copyFolders = useCallback((folders) => {
+    if (!Array.isArray(folders) || folders.length === 0) return;
+    const cleanFolders = folders.map((f) => ({
+      name: f.name || '',
+      path: f.path || f.srcPath || '',
+      type: 'folder',
+      drive: f.drive || f.srcDrive || 'HDD',
+      mode: 'copy',
+      thumbnail_url: f.thumbnail_url || f.url || '',
+      url: f.url || '',
+    }));
+    setCopiedItem(cleanFolders[0]);
+    setCopiedItems(cleanFolders);
+    triggerNotification({
+      type: 'success',
+      title: cleanFolders.length > 1 ? `${cleanFolders.length} Folders Copied` : 'Folder Copied',
+      message: cleanFolders.length > 1 ? `Ready to paste ${cleanFolders.length} folders` : `Ready to paste: "${cleanFolders[0].name}"`,
     });
   }, [triggerNotification]);
 
@@ -270,6 +292,7 @@ export function LayoutProvider({ children }) {
       url: item.url || '',
     };
     setCopiedItem(cleanItem);
+    setCopiedItems([cleanItem]);
     triggerNotification({
       type: 'success',
       title: 'Item Cut',
@@ -279,6 +302,7 @@ export function LayoutProvider({ children }) {
 
   const clearCopiedItem = useCallback(() => {
     setCopiedItem(null);
+    setCopiedItems([]);
   }, []);
 
   // Lắng nghe và quản lý toàn cục các tác vụ sao chép thư mục/tập tin theo thời gian thực
@@ -675,7 +699,9 @@ export function LayoutProvider({ children }) {
     sortBy,
     setSortBy,
     copiedItem,
+    copiedItems,
     copyItem,
+    copyFolders,
     cutItem,
     clearCopiedItem,
     clipboardItem: copiedItem,
@@ -738,7 +764,9 @@ export function LayoutProvider({ children }) {
     sortBy,
     setSortBy,
     copiedItem,
+    copiedItems,
     copyItem,
+    copyFolders,
     cutItem,
     clearCopiedItem,
     activeCopyingJobs,

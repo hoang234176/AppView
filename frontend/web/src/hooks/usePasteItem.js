@@ -21,6 +21,7 @@ export default function usePasteItem() {
     hasServerConnection,
     triggerNotification,
     copiedItem,
+    copiedItems = [],
     clearCopiedItem,
   } = useLayout();
 
@@ -30,8 +31,9 @@ export default function usePasteItem() {
     async (destDrive, destPath) => {
       const srcPath = String(copiedItem?.path || copiedItem?.srcPath || '').trim();
       const srcDrive = String(copiedItem?.drive || copiedItem?.srcDrive || 'HDD').trim();
+      const hasMultiple = Array.isArray(copiedItems) && copiedItems.length > 1;
 
-      if (!copiedItem || !srcPath) {
+      if (!hasMultiple && (!copiedItem || !srcPath)) {
         triggerNotification({
           type: 'warning',
           title: 'No Item in Clipboard',
@@ -76,6 +78,75 @@ export default function usePasteItem() {
             message: 'Source and destination are the same.',
           });
           return false;
+        }
+      }
+
+      // Xử lý dán nhiều thư mục cùng lúc (Multi-folder Paste)
+      if (Array.isArray(copiedItems) && copiedItems.length > 1) {
+        setIsPasting(true);
+        try {
+          let successCount = 0;
+          for (const item of copiedItems) {
+            const itemSrcPath = String(item?.path || item?.srcPath || '').trim();
+            const itemSrcDrive = String(item?.drive || item?.srcDrive || 'HDD').trim();
+            const itName = item.name || (itemSrcPath ? itemSrcPath.split('/').filter(Boolean).pop() : 'Untitled');
+
+            const payload = {
+              src_drive: itemSrcDrive,
+              src_path: itemSrcPath,
+              dest_drive: targetDestDrive,
+              dest_path: targetDestPath,
+              type: 'folder',
+            };
+
+            const res = await copyFolderApi(host, port, payload);
+            if (res.ok) {
+              successCount += 1;
+            } else if (res.isConflict) {
+              window.dispatchEvent(
+                new CustomEvent('open-conflict-modal', {
+                  detail: {
+                    name: itName,
+                    type: 'folder',
+                    srcDrive: itemSrcDrive,
+                    srcPath: itemSrcPath,
+                    destDrive: targetDestDrive,
+                    destPath: targetDestPath,
+                    mode: 'copy',
+                  },
+                })
+              );
+              break;
+            } else {
+              triggerNotification({
+                type: 'error',
+                title: 'Paste Failed',
+                message: res.error || `Failed to paste "${itName}".`,
+              });
+              break;
+            }
+          }
+
+          window.dispatchEvent(new CustomEvent('refresh-tree'));
+          window.dispatchEvent(new CustomEvent('refresh-contents'));
+
+          if (successCount > 0) {
+            triggerNotification({
+              type: 'success',
+              title: 'Paste Completed',
+              message: `Pasted ${successCount} folder(s) successfully.`,
+            });
+          }
+          return true;
+        } catch (err) {
+          triggerNotification({
+            type: 'error',
+            title: 'Paste Error',
+            message: err.message || 'An unexpected error occurred while pasting folders.',
+          });
+          return false;
+        } finally {
+          setIsPasting(false);
         }
       }
 
@@ -179,13 +250,17 @@ export default function usePasteItem() {
         setIsPasting(false);
       }
     },
-    [copiedItem, clearCopiedItem, hasServerConnection, serverConfig, triggerNotification]
+    [copiedItem, copiedItems, clearCopiedItem, hasServerConnection, serverConfig, triggerNotification]
   );
+
+  const copiedCount = Array.isArray(copiedItems) && copiedItems.length > 0 ? copiedItems.length : (copiedItem ? 1 : 0);
 
   return {
     isPasting,
-    canPaste: Boolean(copiedItem && (copiedItem.path || copiedItem.srcPath)),
+    canPaste: Boolean((copiedItem && (copiedItem.path || copiedItem.srcPath)) || (Array.isArray(copiedItems) && copiedItems.length > 0)),
     copiedItem,
+    copiedItems,
+    copiedCount,
     clipboardItem: copiedItem,
     handlePaste,
   };

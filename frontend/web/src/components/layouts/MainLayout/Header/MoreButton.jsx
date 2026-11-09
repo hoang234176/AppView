@@ -21,7 +21,7 @@ const SORT_OPTIONS = [
 
 function MoreButton() {
   const { openNewFolder, openGetInfo, sortBy = 'name', setSortBy } = useLayout();
-  const { isPasting, canPaste, handlePaste } = usePasteItem();
+  const { isPasting, canPaste, copiedCount = 0, handlePaste } = usePasteItem();
   const [isOpen, setIsOpen] = useState(false);
   const [menuPos, setMenuPos] = useState(null);
   const [triggerType, setTriggerType] = useState('button'); // 'button' | 'contextmenu'
@@ -311,7 +311,7 @@ function MoreButton() {
               <PasteIcon />
             </span>
             <span className="header-more-menu__label">
-              {isPasting ? 'Pasting...' : 'Paste'}
+              {isPasting ? 'Pasting...' : (copiedCount > 1 ? `Paste (${copiedCount} items)` : 'Paste')}
             </span>
           </button>
 

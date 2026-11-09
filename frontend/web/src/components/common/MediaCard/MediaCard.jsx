@@ -30,7 +30,7 @@ function formatDisplayName(name, isFolder) {
  * MediaCard - Component hiển thị Thư mục / Hình ảnh / Video
  * Hỗ trợ Khối Icon Dự phòng (Fallback) khi không tải được thumbnail
  */
-function MediaCard({ item, isSelected = false, onClick, onDoubleClick, onSelect }) {
+function MediaCard({ item, isSelected = false, onClick, onDoubleClick, onSelect, onContextMenu }) {
   const { copiedItem } = useLayout();
   const [cardRef, isVisible] = useLazyViewport();
   const [imgError, setImgError] = useState(false);
@@ -65,6 +65,10 @@ function MediaCard({ item, isSelected = false, onClick, onDoubleClick, onSelect 
   const handleItemContextMenu = (e) => {
     e.preventDefault();
     e.stopPropagation();
+    if (onContextMenu) {
+      onContextMenu(item, e);
+      return;
+    }
     if (onSelect) {
       onSelect(item, e);
     }
@@ -90,6 +94,7 @@ function MediaCard({ item, isSelected = false, onClick, onDoubleClick, onSelect 
     <div
       ref={cardRef}
       className={`media-card media-card--${item.type} ${isSelected ? 'media-card--selected' : ''} ${item?.isJustCreated ? 'media-card--just-created' : ''} ${isCopying ? 'media-card--copying' : ''} ${isCut ? 'media-card--cut' : ''}`}
+      data-item-key={item?.itemKey || item?.path || item?.name}
       onClick={(e) => onClick && onClick(item, e)}
       onDoubleClick={(e) => onDoubleClick && onDoubleClick(item, e)}
       onContextMenu={handleItemContextMenu}

@@ -130,3 +130,14 @@
 - **Tuyệt đối không sử dụng `cursor: pointer`**: Nghiêm cấm đặt `cursor: pointer` (hình bàn tay chỉ ngón 👆) trên bất kỳ thành phần nào của ứng dụng (nút bấm, card thư mục, mục cây thư mục, thẻ ảnh/video, context menu items, icon tabs...).
 - **Luôn dùng con trỏ mặc định hệ thống (`cursor: default`)**: Toàn bộ các tương tác nhấp chọn trên giao diện phải sử dụng con trỏ mũi tên mặc định (`cursor: default` ↖️) nhằm đảm bảo trải nghiệm ứng dụng desktop macOS nguyên bản.
 - **Ngoại lệ chuẩn**: Chỉ sử dụng `cursor: text` cho các ô nhập văn bản (`input`, `textarea`) và `cursor: not-allowed` cho các phần tử ở trạng thái bị vô hiệu hóa (`disabled`).
+
+## 16. Quy tắc Thiết kế Hàm Tinh sạch & Kiến trúc Mở rộng (Decomposition & Extensibility Invariant)
+- **Cấm ôm đồm hàm xử lý quá dài (No Monolithic / Bloated Functions)**:
+  - Tuyệt đối không viết các hàm xử lý cồng kềnh, ôm đồm nhiều trách nhiệm (trên 30-40 dòng gộp chung validation, API dispatch, UI state, xử lý lỗi, side-effects) khi logic có thể bóc tách thành các hàm con độc lập, đơn trách nhiệm (Single Responsibility Principle).
+- **Phân tích Khả năng Mở rộng — Cấm Code bẩn / Chắp vá (Design for Extensibility, Zero Dirty Code)**:
+  - Khi thiết kế tính năng (như sao chép/dán nhiều mục), bắt buộc phân tích lộ trình mở rộng toàn diện của hệ thống (mở rộng từ Folder sang Picture, Video, File hỗn hợp, thao tác Cut, Move, Delete, Batch Download).
+  - Tuyệt đối không hardcode chắp vá, nhồi nhét `if/else` chằng chịt tạm thời chỉ để giải quyết tình huống trước mắt.
+  - Phải tách biệt rõ ràng theo từng domain chức năng riêng biệt (`folderShortcuts.js`, `pictureShortcuts.js`, `videoShortcuts.js`, `selectionShortcuts.js`). Khi mở rộng sang tính năng của loại tệp mới (ảnh/video), mã nguồn của thư mục phải được giữ nguyên vẹn 100%, không bị ảnh hưởng hay sửa đổi ngoài ý muốn (Open-Closed Principle).
+- **Tái sử dụng tối đa qua Pure Helpers / Dedicated Services**:
+  - Mọi luồng lặp tuần tự (batch processing), xử lý xung đột, gửi API Coordinator hoặc refresh giao diện phải được trích xuất thành các function độc lập, có tham số rõ ràng và tái sử dụng được ở nhiều ngữ cảnh (Hooks, Contexts, Shortcuts, Context Menus).
+  - Toàn bộ các hàm tái sử dụng bất đồng bộ bắt buộc tuân thủ cấu trúc `try...catch...finally` (Quy tắc 8).
