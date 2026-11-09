@@ -180,7 +180,6 @@ export default function useGetInfoModal() {
   // Nạp thông tin chi tiết mục tiêu khi mở Modal
   useEffect(() => {
     if (!isGetInfoOpen) {
-      setInfoData(INITIAL_INFO_DATA);
       return;
     }
 

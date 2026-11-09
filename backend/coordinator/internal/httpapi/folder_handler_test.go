@@ -460,3 +460,109 @@ func TestMoveFolderSuccess(t *testing.T) {
 		t.Fatalf("expected moved true and NewPath 'test/dest/src', got %+v", body.Data)
 	}
 }
+
+func TestCopyPictureSuccess(t *testing.T) {
+	coordinator := service.New(worker.NewRegistry(), task.NewRegistry(), scheduler.New(), 2)
+	sender := &folderRpcMockSender{coordinator: coordinator}
+	if err := coordinator.RegisterWorker("storage-worker-1", []protocol.Capability{protocol.DownloadFile}, sender); err != nil {
+		t.Fatal(err)
+	}
+
+	mux := http.NewServeMux()
+	Register(mux, coordinator)
+
+	payload := `{"src_drive":"SSD","src_path":"test/photo.jpg","dest_drive":"SSD","dest_path":"test/dest"}`
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/v1/copy/picture", strings.NewReader(payload)))
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d: %s", response.Code, response.Body.String())
+	}
+}
+
+func TestCopyVideoSuccess(t *testing.T) {
+	coordinator := service.New(worker.NewRegistry(), task.NewRegistry(), scheduler.New(), 2)
+	sender := &folderRpcMockSender{coordinator: coordinator}
+	if err := coordinator.RegisterWorker("storage-worker-1", []protocol.Capability{protocol.DownloadFile}, sender); err != nil {
+		t.Fatal(err)
+	}
+
+	mux := http.NewServeMux()
+	Register(mux, coordinator)
+
+	payload := `{"src_drive":"SSD","src_path":"test/video.mp4","dest_drive":"SSD","dest_path":"test/dest"}`
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/v1/video/copy", strings.NewReader(payload)))
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d: %s", response.Code, response.Body.String())
+	}
+}
+
+func TestMovePictureSuccess(t *testing.T) {
+	coordinator := service.New(worker.NewRegistry(), task.NewRegistry(), scheduler.New(), 2)
+	sender := &folderRpcMockSender{coordinator: coordinator}
+	if err := coordinator.RegisterWorker("storage-worker-1", []protocol.Capability{protocol.DownloadFile}, sender); err != nil {
+		t.Fatal(err)
+	}
+
+	mux := http.NewServeMux()
+	Register(mux, coordinator)
+
+	payload := `{"src_drive":"SSD","src_path":"test/photo.jpg","dest_drive":"SSD","dest_path":"test/dest"}`
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/v1/picture/move", strings.NewReader(payload)))
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d: %s", response.Code, response.Body.String())
+	}
+}
+
+func TestMoveVideoSuccess(t *testing.T) {
+	coordinator := service.New(worker.NewRegistry(), task.NewRegistry(), scheduler.New(), 2)
+	sender := &folderRpcMockSender{coordinator: coordinator}
+	if err := coordinator.RegisterWorker("storage-worker-1", []protocol.Capability{protocol.DownloadFile}, sender); err != nil {
+		t.Fatal(err)
+	}
+
+	mux := http.NewServeMux()
+	Register(mux, coordinator)
+
+	payload := `{"src_drive":"SSD","src_path":"test/video.mp4","dest_drive":"SSD","dest_path":"test/dest"}`
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/v1/move/video", strings.NewReader(payload)))
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d: %s", response.Code, response.Body.String())
+	}
+}
+
+func TestDeletePictureSuccess(t *testing.T) {
+	coordinator := service.New(worker.NewRegistry(), task.NewRegistry(), scheduler.New(), 2)
+	sender := &folderRpcMockSender{coordinator: coordinator}
+	if err := coordinator.RegisterWorker("storage-worker-1", []protocol.Capability{protocol.DownloadFile}, sender); err != nil {
+		t.Fatal(err)
+	}
+
+	mux := http.NewServeMux()
+	Register(mux, coordinator)
+
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, httptest.NewRequest(http.MethodDelete, "/api/v1/picture?drive=SSD&path=test/photo.jpg", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d: %s", response.Code, response.Body.String())
+	}
+}
+
+func TestDeleteVideoSuccess(t *testing.T) {
+	coordinator := service.New(worker.NewRegistry(), task.NewRegistry(), scheduler.New(), 2)
+	sender := &folderRpcMockSender{coordinator: coordinator}
+	if err := coordinator.RegisterWorker("storage-worker-1", []protocol.Capability{protocol.DownloadFile}, sender); err != nil {
+		t.Fatal(err)
+	}
+
+	mux := http.NewServeMux()
+	Register(mux, coordinator)
+
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/v1/video/delete?drive=SSD&path=test/video.mp4", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d: %s", response.Code, response.Body.String())
+	}
+}

@@ -16,7 +16,7 @@ If docs and implementation disagree, inspect the relevant code and report the di
 - **Tuyệt đối không được tự ý thay đổi bất cứ thứ gì khi người dùng chưa cho phép rõ ràng.**
 - Không tự ý thêm hoặc tăng `padding` hay `margin` vào bất kỳ thành phần nào nếu người dùng không yêu cầu hoặc chưa cho phép rõ ràng.
 - **Sau mỗi lần trả lời, luôn hiển thị các file/dữ liệu rác (artifacts, logs, scratch files, file tạm, v.v.) được sinh ra trong quá trình thực hiện để người dùng kiểm tra thông tin; tuyệt đối không tự ý xóa các rác này.**
-- **Trong mỗi phiên làm việc, tất cả các file log và dữ liệu rác sinh ra (artifacts, task logs, scratch files, file tạm, build artifacts, v.v.) phải được lưu lại đầy đủ danh sách đường dẫn vào file `~/Desktop/agy --conversation=<conversation-id>.txt` để sau khi hoàn thành người dùng sẽ dọn dẹp một lần; tuyệt đối không tự ý xóa các rác này.**
+- **Trong mỗi phiên làm việc, tất cả các file log và dữ liệu rác sinh ra (artifacts, task logs, scratch files, file tạm, build artifacts, v.v.) phải được lưu lại đầy đủ danh sách đường dẫn vào file `~/.gemini/log/agy --conversation=<conversation-id>.txt` (hoặc `~/gemini/log/agy --conversation=<conversation-id>.txt`) để sau khi hoàn thành người dùng sẽ dọn dẹp một lần; tuyệt đối không tự ý xóa các rác này.**
 - Preserve public API contracts unless explicitly asked for a breaking change.
 - Prefer backward-compatible changes.
 - Avoid unnecessary dependencies.

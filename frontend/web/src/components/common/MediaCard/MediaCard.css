@@ -37,7 +37,8 @@
   overflow: hidden;
 }
 
-.media-card__folder-wrapper {
+.media-card__folder-wrapper,
+.media-card__file-wrapper {
   position: relative;
   display: flex;
   align-items: center;
@@ -47,7 +48,8 @@
   pointer-events: none;
 }
 
-.media-card__folder-icon-container {
+.media-card__folder-icon-container,
+.media-card__file-preview-container {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -56,8 +58,9 @@
   transition: opacity 0.3s ease;
 }
 
-/* Thư mục mờ khi đang trong tiến trình copy */
-.media-card__folder-icon-container--copying {
+/* Thư mục hoặc tệp mờ khi đang trong tiến trình copy */
+.media-card__folder-icon-container--copying,
+.media-card__file-preview-container--copying {
   opacity: 0.55;
 }
 

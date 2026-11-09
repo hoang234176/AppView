@@ -12,6 +12,7 @@ function DeleteFolderModal() {
     isOpen,
     isDeleting,
     folderName,
+    itemTypeLabel = 'Folder',
     handleClose,
     handleDelete,
     handleKeyDown,
@@ -41,7 +42,7 @@ function DeleteFolderModal() {
             <TrashIcon className="delete-folder-dialog__icon" />
           </div>
           <h2 id="delete-folder-dialog-title" className="delete-folder-dialog__title">
-            Delete Folder
+            Delete {itemTypeLabel}
           </h2>
           <p id="delete-folder-dialog-desc" className="delete-folder-dialog__desc">
             Are you sure you want to delete <span className="delete-folder-dialog__target-name">“{folderName}”</span>? This action cannot be undone.

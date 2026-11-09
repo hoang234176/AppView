@@ -61,6 +61,10 @@ export function LayoutProvider({ children }) {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [sortBy, setSortBy] = useState('name');
   const [copiedItem, setCopiedItem] = useState(null);
+  const copiedItemRef = useRef(null);
+  useEffect(() => {
+    copiedItemRef.current = copiedItem;
+  }, [copiedItem]);
   const [activeCopyingJobs, setActiveCopyingJobs] = useState([]);
 
   const openNewFolder = useCallback(() => {
@@ -243,6 +247,8 @@ export function LayoutProvider({ children }) {
       type: item.type || 'folder',
       drive: item.drive || item.srcDrive || 'HDD',
       mode: 'copy',
+      thumbnail_url: item.thumbnail_url || item.url || '',
+      url: item.url || '',
     };
     setCopiedItem(cleanItem);
     triggerNotification({
@@ -260,6 +266,8 @@ export function LayoutProvider({ children }) {
       type: item.type || 'folder',
       drive: item.drive || item.srcDrive || 'HDD',
       mode: 'cut',
+      thumbnail_url: item.thumbnail_url || item.url || '',
+      url: item.url || '',
     };
     setCopiedItem(cleanItem);
     triggerNotification({
@@ -333,6 +341,10 @@ export function LayoutProvider({ children }) {
         return;
       }
 
+      const currentCopied = copiedItemRef.current;
+      const thumb = (itemType !== 'folder' && currentCopied) ? (currentCopied.thumbnail_url || currentCopied.url || '') : '';
+      const mediaUrl = (itemType !== 'folder' && currentCopied) ? (currentCopied.url || '') : '';
+
       setActiveCopyingJobs((prev) => {
         const index = prev.findIndex((j) => j.id === jobId || j.key === jobId);
         if (index >= 0) {
@@ -340,9 +352,12 @@ export function LayoutProvider({ children }) {
           updated[index] = {
             ...updated[index],
             name: targetDisplayName,
+            type: itemType || updated[index].type || 'folder',
             copyProgress: prog,
             totalBytes: numTotalBytes > 0 ? numTotalBytes : updated[index].totalBytes,
             copiedBytes: typeof copiedBytes === 'number' ? copiedBytes : updated[index].copiedBytes,
+            thumbnail_url: updated[index].thumbnail_url || thumb,
+            url: updated[index].url || mediaUrl,
           };
           return updated;
         }
@@ -361,6 +376,8 @@ export function LayoutProvider({ children }) {
             copyProgress: prog,
             totalBytes: numTotalBytes,
             copiedBytes: typeof copiedBytes === 'number' ? copiedBytes : 0,
+            thumbnail_url: thumb,
+            url: mediaUrl,
           },
         ];
       });

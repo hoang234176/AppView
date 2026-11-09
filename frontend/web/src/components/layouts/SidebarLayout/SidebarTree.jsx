@@ -241,25 +241,28 @@ function SidebarTree({ activeDriveId = 'drive-1', isLoading = false }) {
   // Tự động mở rộng và DUY TRÌ trạng thái mở vĩnh viễn của các nhánh cha sau khi copy/cut hoàn thành (Lựa chọn 1)
   useEffect(() => {
     if (!copyingFolders || copyingFolders.length === 0) return;
-    setExpandedIds((prev) => {
-      let changed = false;
-      const next = new Set(prev);
-      copyingFolders.forEach((f) => {
-        const cleanDest = String(f.destPath || '').trim().replace(/^\/+|\/+$/g, '');
-        if (cleanDest) {
-          const segments = cleanDest.split('/').filter(Boolean);
-          let curr = '';
-          for (const seg of segments) {
-            curr = curr ? `${curr}/${seg}` : seg;
-            if (!next.has(curr)) {
-              next.add(curr);
-              changed = true;
+    const timer = setTimeout(() => {
+      setExpandedIds((prev) => {
+        let changed = false;
+        const next = new Set(prev);
+        copyingFolders.forEach((f) => {
+          const cleanDest = String(f.destPath || '').trim().replace(/^\/+|\/+$/g, '');
+          if (cleanDest) {
+            const segments = cleanDest.split('/').filter(Boolean);
+            let curr = '';
+            for (const seg of segments) {
+              curr = curr ? `${curr}/${seg}` : seg;
+              if (!next.has(curr)) {
+                next.add(curr);
+                changed = true;
+              }
             }
           }
-        }
+        });
+        return changed ? next : prev;
       });
-      return changed ? next : prev;
-    });
+    }, 0);
+    return () => clearTimeout(timer);
   }, [copyingFolders]);
 
   const displayFolders = useMemo(() => {

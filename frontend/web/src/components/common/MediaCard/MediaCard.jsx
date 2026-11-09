@@ -119,44 +119,72 @@ function MediaCard({ item, isSelected = false, onClick, onDoubleClick, onSelect 
         )}
 
         {isPicture && (
-          hasThumb ? (
-            isVisible ? (
-              <img
-                src={item.thumbnail_url || item.url}
-                alt={item.name}
-                loading="lazy"
-                className="media-card__img"
-                onError={() => setImgError(true)}
-              />
-            ) : (
-              <div className="media-card__img-placeholder" aria-hidden="true" />
-            )
-          ) : (
-            <FoldedDocIcon type="picture" />
-          )
+          <div className="media-card__file-wrapper">
+            <div className={`media-card__file-preview-container ${isCopying ? 'media-card__file-preview-container--copying' : ''}`}>
+              {hasThumb ? (
+                isVisible ? (
+                  <img
+                    src={item.thumbnail_url || item.url}
+                    alt={item.name}
+                    loading="lazy"
+                    className="media-card__img"
+                    onError={() => setImgError(true)}
+                  />
+                ) : (
+                  <div className="media-card__img-placeholder" aria-hidden="true" />
+                )
+              ) : (
+                <FoldedDocIcon type="picture" />
+              )}
+            </div>
+            {isCopying && (
+              <div className="media-card__copy-progress" aria-hidden="true">
+                <div
+                  className={`media-card__copy-progress-bar ${typeof item.copyProgress !== 'number' ? 'media-card__copy-progress-bar--indeterminate' : ''}`}
+                  style={{
+                    width: `${typeof item.copyProgress === 'number' ? Math.min(100, Math.max(0, item.copyProgress)) : 100}%`,
+                  }}
+                />
+              </div>
+            )}
+          </div>
         )}
 
         {isVideo && (
-          hasThumb ? (
-            isVisible ? (
-              <div className="media-card__video-wrapper">
-                <img
-                  src={item.thumbnail_url}
-                  alt={item.name}
-                  loading="lazy"
-                  className="media-card__img"
-                  onError={() => setImgError(true)}
+          <div className="media-card__file-wrapper">
+            <div className={`media-card__file-preview-container ${isCopying ? 'media-card__file-preview-container--copying' : ''}`}>
+              {hasThumb ? (
+                isVisible ? (
+                  <div className="media-card__video-wrapper">
+                    <img
+                      src={item.thumbnail_url}
+                      alt={item.name}
+                      loading="lazy"
+                      className="media-card__img"
+                      onError={() => setImgError(true)}
+                    />
+                    <div className="media-card__play-badge">
+                      <PlayIcon />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="media-card__img-placeholder" aria-hidden="true" />
+                )
+              ) : (
+                <FoldedDocIcon type="video" />
+              )}
+            </div>
+            {isCopying && (
+              <div className="media-card__copy-progress" aria-hidden="true">
+                <div
+                  className={`media-card__copy-progress-bar ${typeof item.copyProgress !== 'number' ? 'media-card__copy-progress-bar--indeterminate' : ''}`}
+                  style={{
+                    width: `${typeof item.copyProgress === 'number' ? Math.min(100, Math.max(0, item.copyProgress)) : 100}%`,
+                  }}
                 />
-                <div className="media-card__play-badge">
-                  <PlayIcon />
-                </div>
               </div>
-            ) : (
-              <div className="media-card__img-placeholder" aria-hidden="true" />
-            )
-          ) : (
-            <FoldedDocIcon type="video" />
-          )
+            )}
+          </div>
         )}
       </div>
 

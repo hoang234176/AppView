@@ -1,6 +1,13 @@
 import { useState, useCallback } from 'react';
 import useLayout from './useLayout';
-import { copyFolderApi, moveFolderApi } from '../api/apiCoordinator';
+import {
+  copyFolderApi,
+  copyPictureApi,
+  copyVideoApi,
+  moveFolderApi,
+  movePictureApi,
+  moveVideoApi,
+} from '../api/apiCoordinator';
 import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
 
 /**
@@ -83,9 +90,24 @@ export default function usePasteItem() {
           type: itemType,
         };
 
-        const res = isCut
-          ? await moveFolderApi(host, port, payload)
-          : await copyFolderApi(host, port, payload);
+        let res;
+        if (isCut) {
+          if (itemType === 'picture') {
+            res = await movePictureApi(host, port, payload);
+          } else if (itemType === 'video') {
+            res = await moveVideoApi(host, port, payload);
+          } else {
+            res = await moveFolderApi(host, port, payload);
+          }
+        } else {
+          if (itemType === 'picture') {
+            res = await copyPictureApi(host, port, payload);
+          } else if (itemType === 'video') {
+            res = await copyVideoApi(host, port, payload);
+          } else {
+            res = await copyFolderApi(host, port, payload);
+          }
+        }
 
         if (!res.ok) {
           if (res.isConflict) {

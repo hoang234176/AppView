@@ -1,6 +1,41 @@
 import { useState, useCallback, useEffect } from 'react';
 import useLayout from './useLayout';
-import { copyFolderApi, moveFolderApi } from '../api/apiCoordinator';
+import {
+  copyFolderApi,
+  copyPictureApi,
+  copyVideoApi,
+  moveFolderApi,
+  movePictureApi,
+  moveVideoApi,
+} from '../api/apiCoordinator';
+
+async function resolveConflictApi(host, port, payload, isCut, itemType) {
+  try {
+    if (isCut) {
+      if (itemType === 'picture') {
+        return await movePictureApi(host, port, payload);
+      }
+      if (itemType === 'video') {
+        return await moveVideoApi(host, port, payload);
+      }
+      return await moveFolderApi(host, port, payload);
+    }
+    if (itemType === 'picture') {
+      return await copyPictureApi(host, port, payload);
+    }
+    if (itemType === 'video') {
+      return await copyVideoApi(host, port, payload);
+    }
+    return await copyFolderApi(host, port, payload);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err.message || 'Error resolving conflict.',
+    };
+  } finally {
+    // Hoàn tất phân giải yêu cầu giải quyết xung đột
+  }
+}
 
 /**
  * Custom Hook quản lý trạng thái hiển thị và hành động giải quyết xung đột trùng tên (Item Conflict Modal)
@@ -85,9 +120,7 @@ export default function useConflictModal() {
       handleClose();
 
       const isCut = conflictData.mode === 'cut';
-      const res = isCut
-        ? await moveFolderApi(host, port, payload)
-        : await copyFolderApi(host, port, payload);
+      const res = await resolveConflictApi(host, port, payload, isCut, conflictData.type);
 
       if (!res.ok) {
         triggerNotification({
@@ -143,9 +176,7 @@ export default function useConflictModal() {
       handleClose();
 
       const isCut = conflictData.mode === 'cut';
-      const res = isCut
-        ? await moveFolderApi(host, port, payload)
-        : await copyFolderApi(host, port, payload);
+      const res = await resolveConflictApi(host, port, payload, isCut, conflictData.type);
 
       if (!res.ok) {
         triggerNotification({
@@ -192,9 +223,7 @@ export default function useConflictModal() {
       handleClose();
 
       const isCut = conflictData.mode === 'cut';
-      const res = isCut
-        ? await moveFolderApi(host, port, payload)
-        : await copyFolderApi(host, port, payload);
+      const res = await resolveConflictApi(host, port, payload, isCut, conflictData.type);
 
       if (!res.ok) {
         triggerNotification({

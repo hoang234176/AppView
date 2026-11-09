@@ -23,8 +23,32 @@ type VideoCopyOutput struct {
 	ConflictItem string `json:"conflict_item,omitempty"`
 }
 
-// ExecuteCopyVideo khung hàm sao chép video (sẽ triển khai chi tiết ở bước tiếp theo)
+// ExecuteCopyVideo thực hiện toàn bộ quy trình kiểm tra trùng tên và sao chép video
 func ExecuteCopyVideo(params VideoCopyParams) (*VideoCopyOutput, error) {
-	// TODO: Triển khai kiểm tra trùng tên và sao chép video
-	return nil, nil
+	out, err := executeCopySingleMediaFile(
+		params.SrcDrive,
+		params.SrcRelPath,
+		params.DestDrive,
+		params.DestRelFolder,
+		params.Resolution,
+		params.TaskID,
+		"video",
+	)
+	if err != nil {
+		return nil, err
+	}
+	if out == nil {
+		return nil, nil
+	}
+	return &VideoCopyOutput{
+		SrcDrive:     out.SrcDrive,
+		SrcPath:      out.SrcPath,
+		DestDrive:    out.DestDrive,
+		DestPath:     out.DestPath,
+		NewPath:      out.NewPath,
+		NewName:      out.NewName,
+		Copied:       out.Copied,
+		Conflict:     out.Conflict,
+		ConflictItem: out.ConflictItem,
+	}, nil
 }

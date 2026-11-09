@@ -255,6 +255,18 @@ func (h *FolderHandler) RenameFolder(writer http.ResponseWriter, request *http.R
 }
 
 func (h *FolderHandler) DeleteFolder(writer http.ResponseWriter, request *http.Request) {
+	h.deleteItem(writer, request, "folder")
+}
+
+func (h *FolderHandler) DeletePicture(writer http.ResponseWriter, request *http.Request) {
+	h.deleteItem(writer, request, "picture")
+}
+
+func (h *FolderHandler) DeleteVideo(writer http.ResponseWriter, request *http.Request) {
+	h.deleteItem(writer, request, "video")
+}
+
+func (h *FolderHandler) deleteItem(writer http.ResponseWriter, request *http.Request, defaultType string) {
 	defer func() {
 		if r := recover(); r != nil {
 			writeJSON(writer, http.StatusInternalServerError, map[string]string{
@@ -272,6 +284,7 @@ func (h *FolderHandler) DeleteFolder(writer http.ResponseWriter, request *http.R
 	query := request.URL.Query()
 	req.Drive = strings.TrimSpace(query.Get("drive"))
 	req.Path = strings.TrimSpace(query.Get("path"))
+	req.Type = strings.TrimSpace(query.Get("type"))
 
 	if request.Body != nil && request.ContentLength > 0 {
 		var bodyReq protocol.FolderDeleteRequestPayload
@@ -282,11 +295,17 @@ func (h *FolderHandler) DeleteFolder(writer http.ResponseWriter, request *http.R
 			if bodyReq.Path != "" {
 				req.Path = strings.TrimSpace(bodyReq.Path)
 			}
+			if bodyReq.Type != "" {
+				req.Type = strings.TrimSpace(bodyReq.Type)
+			}
 		}
 	}
 
 	if req.Drive == "" {
 		req.Drive = "HDD"
+	}
+	if req.Type == "" {
+		req.Type = defaultType
 	}
 	req.Path = strings.TrimSpace(req.Path)
 	if req.Path == "" || req.Path == "/" || req.Path == "." {
@@ -308,21 +327,42 @@ func (h *FolderHandler) DeleteFolder(writer http.ResponseWriter, request *http.R
 			writeJSON(writer, http.StatusForbidden, map[string]string{"error": "Permission denied"})
 			return
 		}
-		if strings.Contains(errStr, "FOLDER_NOT_FOUND") || strings.Contains(errStr, "not exist") {
-			writeJSON(writer, http.StatusNotFound, map[string]string{"error": "Folder not found"})
+		if strings.Contains(errStr, "FOLDER_NOT_FOUND") || strings.Contains(errStr, "ITEM_NOT_FOUND") || strings.Contains(errStr, "not exist") {
+			writeJSON(writer, http.StatusNotFound, map[string]string{"error": "Item not found"})
 			return
 		}
 		writeJSON(writer, http.StatusInternalServerError, map[string]string{"error": errStr})
 		return
 	}
 
+	msg := "Item deleted successfully"
+	if req.Type == "folder" {
+		msg = "Folder deleted successfully"
+	} else if req.Type == "picture" {
+		msg = "Picture deleted successfully"
+	} else if req.Type == "video" {
+		msg = "Video deleted successfully"
+	}
+
 	writeJSON(writer, http.StatusOK, map[string]any{
-		"message": "Folder deleted successfully",
+		"message": msg,
 		"data":    res,
 	})
 }
 
 func (h *FolderHandler) CopyFolder(writer http.ResponseWriter, request *http.Request) {
+	h.copyItem(writer, request, "folder")
+}
+
+func (h *FolderHandler) CopyPicture(writer http.ResponseWriter, request *http.Request) {
+	h.copyItem(writer, request, "picture")
+}
+
+func (h *FolderHandler) CopyVideo(writer http.ResponseWriter, request *http.Request) {
+	h.copyItem(writer, request, "video")
+}
+
+func (h *FolderHandler) copyItem(writer http.ResponseWriter, request *http.Request, defaultType string) {
 	defer func() {
 		if r := recover(); r != nil {
 			writeJSON(writer, http.StatusInternalServerError, map[string]string{
@@ -354,6 +394,10 @@ func (h *FolderHandler) CopyFolder(writer http.ResponseWriter, request *http.Req
 		req.DestDrive = req.SrcDrive
 	}
 	req.DestPath = strings.TrimSpace(req.DestPath)
+
+	if req.Type == "" || defaultType != "folder" {
+		req.Type = defaultType
+	}
 
 	// Unlimited timeout for copy operations to support large files/folders (> 20GB)
 	ctx := request.Context()
@@ -404,6 +448,18 @@ func (h *FolderHandler) CopyFolder(writer http.ResponseWriter, request *http.Req
 }
 
 func (h *FolderHandler) MoveFolder(writer http.ResponseWriter, request *http.Request) {
+	h.moveItem(writer, request, "folder")
+}
+
+func (h *FolderHandler) MovePicture(writer http.ResponseWriter, request *http.Request) {
+	h.moveItem(writer, request, "picture")
+}
+
+func (h *FolderHandler) MoveVideo(writer http.ResponseWriter, request *http.Request) {
+	h.moveItem(writer, request, "video")
+}
+
+func (h *FolderHandler) moveItem(writer http.ResponseWriter, request *http.Request, defaultType string) {
 	defer func() {
 		if r := recover(); r != nil {
 			writeJSON(writer, http.StatusInternalServerError, map[string]string{
@@ -435,6 +491,10 @@ func (h *FolderHandler) MoveFolder(writer http.ResponseWriter, request *http.Req
 		req.DestDrive = req.SrcDrive
 	}
 	req.DestPath = strings.TrimSpace(req.DestPath)
+
+	if req.Type == "" || defaultType != "folder" {
+		req.Type = defaultType
+	}
 
 	// Unlimited timeout for move operations (may include cross-drive copy of large items)
 	ctx := request.Context()

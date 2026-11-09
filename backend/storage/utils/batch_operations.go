@@ -219,7 +219,7 @@ func ExecuteBatchSameDrive(rootPath string, items []BatchItem, destRelFolder str
 					destFull = GetAvailableKeepBothPath(destFolder, fileName)
 					fileName = filepath.Base(destFull)
 				}
-			} else if item.Resolution == "overwrite" {
+			} else if item.Resolution == "overwrite" || item.Resolution == "replace" {
 				if _, statErr := os.Stat(destFull); statErr == nil {
 					_ = os.RemoveAll(destFull)
 					drive := configs.FindDriveForPath(rootPath)
@@ -299,7 +299,7 @@ func ExecuteBatchSameDrive(rootPath string, items []BatchItem, destRelFolder str
 					destFull = GetAvailableKeepBothPath(destFolder, fileName)
 					fileName = filepath.Base(destFull)
 				}
-			} else if item.Resolution == "overwrite" {
+			} else if item.Resolution == "overwrite" || item.Resolution == "replace" {
 				if _, statErr := os.Stat(destFull); statErr == nil {
 					_ = os.RemoveAll(destFull)
 					drive := configs.FindDriveForPath(rootPath)
@@ -385,7 +385,7 @@ func ExecuteBatchCrossDrive(srcRoot string, destRoot string, items []BatchItem, 
 					destFull = GetAvailableKeepBothPath(destFolder, fileName)
 					fileName = filepath.Base(destFull)
 				}
-			} else if item.Resolution == "overwrite" {
+			} else if item.Resolution == "overwrite" || item.Resolution == "replace" {
 				if _, statErr := os.Stat(destFull); statErr == nil {
 					_ = os.RemoveAll(destFull)
 					_ = metadata.DeleteItemMetadata(destDrive.ID, filepath.ToSlash(filepath.Join(cleanDest, fileName)))

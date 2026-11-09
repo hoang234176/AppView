@@ -220,11 +220,13 @@ type FolderStatsResult struct {
 type FolderDeleteRequestPayload struct {
 	Drive string `json:"drive,omitempty"`
 	Path  string `json:"path,omitempty"`
+	Type  string `json:"type,omitempty"`
 }
 
 type FolderDeleteResult struct {
 	Drive   string `json:"drive"`
 	Path    string `json:"path"`
+	Type    string `json:"type,omitempty"`
 	Deleted bool   `json:"deleted"`
 }
 
