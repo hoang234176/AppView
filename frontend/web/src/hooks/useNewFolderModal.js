@@ -5,8 +5,48 @@ import { createFolderApi } from '../api/apiCoordinator';
 import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
 
 /**
+ * Kiểm tra tính hợp lệ của tên thư mục mới
+ * @param {string} name
+ * @returns {{ valid: boolean, error?: string, trimmed: string }}
+ */
+export function validateNewFolderName(name) {
+  const trimmed = String(name || '').trim();
+  if (!trimmed) {
+    return { valid: false, error: 'Folder name cannot be empty.', trimmed: '' };
+  }
+  if (/[\\/:*?"<>|]/.test(trimmed)) {
+    return { valid: false, error: 'Folder name cannot contain characters \\ / : * ? " < > |', trimmed };
+  }
+  return { valid: true, trimmed };
+}
+
+/**
+ * Phát các sự kiện giao diện khi tạo thư mục thành công
+ * @param {object} params
+ * @param {object} params.folder
+ * @param {string} params.drive
+ * @param {string} params.path
+ * @param {string} params.trimmedName
+ */
+export function dispatchFolderCreatedEvents({ folder, drive, path, trimmedName }) {
+  window.dispatchEvent(
+    new CustomEvent('folder-created-optimistic', {
+      detail: {
+        folder: folder || {
+          name: trimmedName,
+          path: path ? `${path.replace(/^\/+|\/+$/g, '')}/${trimmedName}` : trimmedName,
+          type: 'folder',
+        },
+        drive,
+        path,
+      },
+    })
+  );
+}
+
+/**
  * Custom Hook quản lý toàn bộ nghiệp vụ, trạng thái mở/đóng và tương tác tạo thư mục mới
- * Tuân thủ Quy tắc 8, 9 và 10 của frontend/web/AGENTS.md
+ * Tuân thủ Quy tắc 8, 9, 10 và 16 của frontend/web/AGENTS.md
  */
 export default function useNewFolderModal() {
   const location = useLocation();
@@ -80,15 +120,9 @@ export default function useNewFolderModal() {
   }, [isSubmitting, closeNewFolder]);
 
   const handleCreate = useCallback(async () => {
-    const trimmed = folderName.trim();
-    if (!trimmed) {
-      setError('Folder name cannot be empty.');
-      inputRef.current?.focus();
-      return;
-    }
-
-    if (/[\\/:*?"<>|]/.test(trimmed)) {
-      setError('Folder name cannot contain characters \\ / : * ? " < > |');
+    const { valid, error: validationError, trimmed } = validateNewFolderName(folderName);
+    if (!valid) {
+      setError(validationError);
       inputRef.current?.focus();
       return;
     }
@@ -131,20 +165,12 @@ export default function useNewFolderModal() {
         message: `Folder "${trimmed}" created successfully`,
       });
 
-      // Phát sự kiện để ContentsView gắn thư mục mới vào cuối cùng của danh sách hiện tại
-      window.dispatchEvent(
-        new CustomEvent('folder-created-optimistic', {
-          detail: {
-            folder: res.data || {
-              name: trimmed,
-              path: currentPath ? `${currentPath.replace(/^\/+|\/+$/g, '')}/${trimmed}` : trimmed,
-              type: 'folder',
-            },
-            drive: activeDriveId,
-            path: currentPath,
-          },
-        })
-      );
+      dispatchFolderCreatedEvents({
+        folder: res.data,
+        drive: activeDriveId,
+        path: currentPath,
+        trimmedName: trimmed,
+      });
 
       closeNewFolder();
     } catch (err) {

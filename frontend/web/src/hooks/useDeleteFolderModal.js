@@ -5,8 +5,82 @@ import { deleteFolderApi, deletePictureApi, deleteVideoApi } from '../api/apiCoo
 import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
 
 /**
+ * Phân giải API xóa và nhãn hiển thị tương ứng theo loại mục tiêu
+ * @param {string} type - 'folder' | 'picture' | 'video'
+ * @returns {{ typeLabel: string, deleteFn: Function }}
+ */
+export function resolveDeleteItemConfig(type) {
+  if (type === 'picture') {
+    return { typeLabel: 'Picture', deleteFn: deletePictureApi };
+  }
+  if (type === 'video') {
+    return { typeLabel: 'Video', deleteFn: deleteVideoApi };
+  }
+  return { typeLabel: 'Folder', deleteFn: deleteFolderApi };
+}
+
+/**
+ * Kiểm tra tính hợp lệ của mục tiêu cần xóa (không cho phép xóa thư mục gốc)
+ * @param {object} targetInfo
+ * @returns {{ valid: boolean, error?: string }}
+ */
+export function validateDeleteTarget(targetInfo) {
+  const { path, type } = targetInfo || {};
+  const { typeLabel } = resolveDeleteItemConfig(type);
+  if (!path || path === '/' || path === '.') {
+    return {
+      valid: false,
+      error: `Cannot delete root drive ${typeLabel.toLowerCase()}.`,
+    };
+  }
+  return { valid: true };
+}
+
+/**
+ * Phát các sự kiện giao diện và tính toán điều hướng Finder khi xóa thành công
+ * @param {object} params
+ * @param {object} params.targetInfo
+ * @param {object} params.location
+ * @param {Function} params.navigate
+ */
+export function dispatchDeleteSuccessEvents({ targetInfo, location, navigate }) {
+  const { drive, path, name, type } = targetInfo;
+
+  if (type === 'folder') {
+    window.dispatchEvent(
+      new CustomEvent('folder-deleted', {
+        detail: { drive, path, name },
+      })
+    );
+    window.dispatchEvent(new CustomEvent('refresh-tree'));
+
+    // Kiểm tra nếu người dùng đang đứng ở chính thư mục vừa xóa (hoặc thư mục con bên trong)
+    const currentSearchParams = new URLSearchParams(location.search);
+    const currentNavPath = (currentSearchParams.get('path') || '').replace(/^\/+|\/+$/g, '');
+
+    if (currentNavPath === path || currentNavPath.startsWith(`${path}/`)) {
+      const parentPath = path.includes('/')
+        ? path.slice(0, path.lastIndexOf('/'))
+        : '';
+      const targetUrl = parentPath
+        ? `/drives/${encodeURIComponent(drive)}?path=${encodeURIComponent(parentPath)}`
+        : `/drives/${encodeURIComponent(drive)}`;
+      navigate(targetUrl, { replace: true });
+    }
+  } else {
+    window.dispatchEvent(
+      new CustomEvent('items-deleted', {
+        detail: { drive, path, name, type },
+      })
+    );
+  }
+
+  window.dispatchEvent(new CustomEvent('refresh-contents'));
+}
+
+/**
  * Custom Hook quản lý dữ liệu, trạng thái và nghiệp vụ của DeleteFolderModal (Folder, Picture, Video)
- * Tuân thủ Quy tắc 8 (try-catch-finally), 9 (Notification), 10 (Logic in hooks), 14 (100% English) và 15 (No-pointer cursor)
+ * Tuân thủ Quy tắc 8, 9, 10, 14, 15 và 16 của frontend/web/AGENTS.md
  */
 export default function useDeleteFolderModal() {
   const location = useLocation();
@@ -95,35 +169,25 @@ export default function useDeleteFolderModal() {
       return;
     }
 
-    const { drive, path, name, type } = targetInfo;
-    let typeLabel = 'Folder';
-    let deleteFn = deleteFolderApi;
-    if (type === 'picture') {
-      typeLabel = 'Picture';
-      deleteFn = deletePictureApi;
-    } else if (type === 'video') {
-      typeLabel = 'Video';
-      deleteFn = deleteVideoApi;
-    }
-
-    if (!path || path === '/' || path === '.') {
-      const msg = `Cannot delete root drive ${typeLabel.toLowerCase()}.`;
-      setError(msg);
+    const { valid, error: validationError } = validateDeleteTarget(targetInfo);
+    if (!valid) {
+      setError(validationError);
       triggerNotification({
         type: 'error',
         title: 'Delete Failed',
-        message: msg,
+        message: validationError,
       });
       return;
     }
 
+    const { typeLabel, deleteFn } = resolveDeleteItemConfig(targetInfo.type);
     setIsDeleting(true);
     setError('');
 
     try {
       const res = await deleteFn(host, port, {
-        drive,
-        path,
+        drive: targetInfo.drive,
+        path: targetInfo.path,
       });
 
       if (!res.ok) {
@@ -137,53 +201,13 @@ export default function useDeleteFolderModal() {
         return;
       }
 
-      // Thông báo thành công
       triggerNotification({
         type: 'success',
         title: 'Deleted',
-        message: `${typeLabel} "${name}" was deleted successfully.`,
+        message: `${typeLabel} "${targetInfo.name}" was deleted successfully.`,
       });
 
-      // Phát sự kiện toàn cục để SidebarTree và ContentsView cập nhật lại
-      if (type === 'folder') {
-        window.dispatchEvent(
-          new CustomEvent('folder-deleted', {
-            detail: {
-              drive,
-              path,
-              name,
-            },
-          })
-        );
-        window.dispatchEvent(new CustomEvent('refresh-tree'));
-
-        // Kiểm tra nếu người dùng đang đứng ở chính thư mục vừa xóa (hoặc thư mục con bên trong)
-        const currentSearchParams = new URLSearchParams(location.search);
-        const currentNavPath = (currentSearchParams.get('path') || '').replace(/^\/+|\/+$/g, '');
-
-        if (currentNavPath === path || currentNavPath.startsWith(`${path}/`)) {
-          const parentPath = path.includes('/')
-            ? path.slice(0, path.lastIndexOf('/'))
-            : '';
-          const targetUrl = parentPath
-            ? `/drives/${encodeURIComponent(drive)}?path=${encodeURIComponent(parentPath)}`
-            : `/drives/${encodeURIComponent(drive)}`;
-          navigate(targetUrl, { replace: true });
-        }
-      } else {
-        window.dispatchEvent(
-          new CustomEvent('items-deleted', {
-            detail: {
-              drive,
-              path,
-              name,
-              type,
-            },
-          })
-        );
-      }
-
-      window.dispatchEvent(new CustomEvent('refresh-contents'));
+      dispatchDeleteSuccessEvents({ targetInfo, location, navigate });
       closeDeleteFolder();
     } catch (err) {
       const errMsg = err.message || `An unexpected error occurred while deleting ${typeLabel.toLowerCase()}.`;
@@ -200,9 +224,9 @@ export default function useDeleteFolderModal() {
     hasServerConnection,
     serverConfig,
     targetInfo,
-    triggerNotification,
-    location.search,
+    location,
     navigate,
+    triggerNotification,
     closeDeleteFolder,
   ]);
 

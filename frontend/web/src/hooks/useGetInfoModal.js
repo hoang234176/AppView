@@ -121,9 +121,189 @@ function buildInitialInfoData(target) {
 }
 
 /**
+ * Trích xuất kích thước và thời lượng của tệp Media (ảnh/video) bằng cách preload song song
+ * @param {object} targetInfo
+ * @param {number} timeoutMs
+ * @returns {{ promise: Promise<{ width: number, height: number, durationStr: string }>, cleanup: Function }}
+ */
+export function preloadMediaMetadata(targetInfo, timeoutMs = 2000) {
+  let img = null;
+  let vid = null;
+
+  const promise = new Promise((resolve) => {
+    let w = Number(targetInfo.width) || 0;
+    let h = Number(targetInfo.height) || 0;
+    let durationStr = '';
+
+    if (targetInfo.type === 'picture' && (targetInfo.url || targetInfo.thumbnail_url)) {
+      img = new Image();
+      const timer = setTimeout(() => resolve({ width: w, height: h, durationStr }), timeoutMs);
+      img.onload = () => {
+        clearTimeout(timer);
+        w = img?.naturalWidth || w;
+        h = img?.naturalHeight || h;
+        resolve({ width: w, height: h, durationStr });
+      };
+      img.onerror = () => {
+        clearTimeout(timer);
+        resolve({ width: w, height: h, durationStr });
+      };
+      img.src = targetInfo.url || targetInfo.thumbnail_url;
+    } else if (targetInfo.type === 'video' && targetInfo.url) {
+      vid = document.createElement('video');
+      vid.preload = 'metadata';
+      const timer = setTimeout(() => resolve({ width: w, height: h, durationStr }), timeoutMs);
+      vid.onloadedmetadata = () => {
+        clearTimeout(timer);
+        if (!w || !h) {
+          w = vid?.videoWidth || w;
+          h = vid?.videoHeight || h;
+        }
+        if (vid?.duration && !isNaN(vid.duration)) {
+          durationStr = formatDuration(vid.duration);
+        }
+        resolve({ width: w, height: h, durationStr });
+      };
+      vid.onerror = () => {
+        clearTimeout(timer);
+        resolve({ width: w, height: h, durationStr });
+      };
+      vid.src = targetInfo.url;
+    } else {
+      resolve({ width: w, height: h, durationStr });
+    }
+  });
+
+  const cleanup = () => {
+    if (img) {
+      img.onload = null;
+      img.onerror = null;
+      img.src = '';
+      img = null;
+    }
+    if (vid) {
+      vid.onloadedmetadata = null;
+      vid.onerror = null;
+      vid.src = '';
+      try {
+        vid.load();
+      } catch {
+        // ignore load abort
+      }
+      vid = null;
+    }
+  };
+
+  return { promise, cleanup };
+}
+
+/**
+ * Chuẩn hóa chuỗi hiển thị thành phần bên trong thư mục chuẩn tiếng Anh 100%
+ * @param {object} params
+ * @param {number} params.directFolders
+ * @param {number} params.directPictures
+ * @param {number} params.directVideos
+ * @param {number} params.directTotal
+ * @returns {{ containsSummary: string, containsDetail: string }}
+ */
+export function formatFolderContainsSummary({ directFolders = 0, directPictures = 0, directVideos = 0, directTotal = 0 }) {
+  const parts = [];
+  if (directFolders > 0) parts.push(`${directFolders} ${directFolders === 1 ? 'folder' : 'folders'}`);
+  if (directPictures > 0) parts.push(`${directPictures} ${directPictures === 1 ? 'photo' : 'photos'}`);
+  if (directVideos > 0) parts.push(`${directVideos} ${directVideos === 1 ? 'video' : 'videos'}`);
+
+  const summaryStr = directTotal === 0
+    ? 'Zero items'
+    : `${directTotal} ${directTotal === 1 ? 'item' : 'items'}`;
+  const detailStr = parts.length > 0
+    ? parts.join(', ')
+    : summaryStr;
+
+  return { containsSummary: summaryStr, containsDetail: detailStr };
+}
+
+/**
+ * Xây dựng payload dữ liệu hoàn chỉnh cho File Media (Picture / Video)
+ * @param {object} targetInfo
+ * @param {object} meta
+ * @returns {object}
+ */
+export function buildMediaItemInfoData(targetInfo, { width = 0, height = 0, durationStr = '', displayWhere = '' }) {
+  const totalBytes = Number(targetInfo.size) || 0;
+  const kind = resolveMediaKind(targetInfo.type, targetInfo.name, targetInfo.extension);
+  const dimensions = (width > 0 && height > 0)
+    ? `${width} × ${height}`
+    : (targetInfo.resolution ? String(targetInfo.resolution).replace('x', ' × ') : '');
+  const modFormatted = formatModifiedDate(targetInfo.mod_time);
+
+  return {
+    name: targetInfo.name,
+    path: targetInfo.path,
+    drive: targetInfo.drive,
+    type: targetInfo.type,
+    thumbnailUrl: targetInfo.thumbnail_url || targetInfo.url || '',
+    kind,
+    isFolder: false,
+    sizeFormatted: formatStorageBytes(totalBytes),
+    sizeBytes: `${totalBytes.toLocaleString()} bytes`,
+    dimensions,
+    duration: durationStr,
+    containsSummary: '',
+    containsDetail: '',
+    containsText: '',
+    whereText: displayWhere,
+    modifiedText: modFormatted,
+  };
+}
+
+/**
+ * Xây dựng payload dữ liệu hoàn chỉnh cho Thư mục (Folder)
+ * @param {object} targetInfo
+ * @param {object|null} statsData
+ * @param {string} displayWhere
+ * @returns {object}
+ */
+export function buildFolderItemInfoData(targetInfo, statsData, displayWhere) {
+  const totalBytes = statsData?.total_size || 0;
+  const directFolders = statsData?.direct_folders || 0;
+  const directPictures = statsData?.direct_pictures || 0;
+  const directVideos = statsData?.direct_videos || 0;
+  const directTotal = statsData?.direct_total ?? (directFolders + directPictures + directVideos);
+  const latestModTime = statsData?.latest_mod || null;
+
+  const modFormatted = formatModifiedDate(latestModTime);
+  const { containsSummary, containsDetail } = formatFolderContainsSummary({
+    directFolders,
+    directPictures,
+    directVideos,
+    directTotal,
+  });
+
+  return {
+    name: targetInfo.name,
+    path: targetInfo.path,
+    drive: targetInfo.drive,
+    type: 'folder',
+    thumbnailUrl: '',
+    kind: 'Folder',
+    isFolder: true,
+    previews: Array.isArray(targetInfo.previews) ? targetInfo.previews : [],
+    sizeFormatted: formatStorageBytes(totalBytes),
+    sizeBytes: `${totalBytes.toLocaleString()} bytes`,
+    dimensions: '',
+    duration: '',
+    containsSummary,
+    containsDetail,
+    containsText: containsSummary,
+    whereText: displayWhere,
+    modifiedText: modFormatted,
+  };
+}
+
+/**
  * Custom Hook quản lý dữ liệu và trạng thái của GetInfoModal
  * Hỗ trợ đồng bộ chi tiết cho cả Folder, Picture và Video
- * Tuân thủ Quy tắc 8 (try-catch-finally), 10 (Logic in hooks), 14 (100% English)
+ * Tuân thủ Quy tắc 8, 10, 14 và 16 của frontend/web/AGENTS.md
  */
 export default function useGetInfoModal() {
   const {
@@ -184,216 +364,52 @@ export default function useGetInfoModal() {
     }
 
     let isMounted = true;
-    let preloadingImg = null;
-    let preloadingVid = null;
+    let mediaCleanup = null;
     const host = serverConfig?.coordinator?.host;
     const port = serverConfig?.coordinator?.port;
 
-    const itemName = targetInfo.name;
-    const driveName = targetInfo.drive;
     const pathName = targetInfo.path;
     const cleanPath = String(pathName || '')
       .split('/')
       .map((part) => part.trim())
       .filter(Boolean)
       .join('/');
-    const displayWhere = cleanPath ? `${driveName}/${cleanPath}` : driveName;
+    const displayWhere = cleanPath ? `${targetInfo.drive}/${cleanPath}` : targetInfo.drive;
 
     async function fetchInfo() {
       setIsLoading(true);
+      const MIN_LOADING_TIME_MS = 200;
+      const minWaitPromise = new Promise((resolve) => setTimeout(resolve, MIN_LOADING_TIME_MS));
+
       try {
-        const isFolder = targetInfo.type === 'folder';
-        const MIN_LOADING_TIME_MS = 200;
-        const minWaitPromise = new Promise((resolve) => setTimeout(resolve, MIN_LOADING_TIME_MS));
-
-        if (!isFolder) {
-          // File (picture hoặc video): Sử dụng các thuộc tính có sẵn của file
-          const totalBytes = Number(targetInfo.size) || 0;
-          let w = Number(targetInfo.width) || 0;
-          let h = Number(targetInfo.height) || 0;
-          let durationStr = '';
-
-          // Trích xuất kích thước và preload media song song với tối thiểu 200ms
-          const mediaPreloadPromise = new Promise((resolve) => {
-            if (targetInfo.type === 'picture' && (targetInfo.url || targetInfo.thumbnail_url)) {
-              preloadingImg = new Image();
-              const timer = setTimeout(resolve, 2000);
-              preloadingImg.onload = () => {
-                clearTimeout(timer);
-                w = preloadingImg?.naturalWidth || w;
-                h = preloadingImg?.naturalHeight || h;
-                resolve();
-              };
-              preloadingImg.onerror = () => {
-                clearTimeout(timer);
-                resolve();
-              };
-              preloadingImg.src = targetInfo.url || targetInfo.thumbnail_url;
-            } else if (targetInfo.type === 'video' && targetInfo.url) {
-              preloadingVid = document.createElement('video');
-              preloadingVid.preload = 'metadata';
-              const timer = setTimeout(resolve, 2000);
-              preloadingVid.onloadedmetadata = () => {
-                clearTimeout(timer);
-                if (!w || !h) {
-                  w = preloadingVid?.videoWidth || w;
-                  h = preloadingVid?.videoHeight || h;
-                }
-                if (preloadingVid?.duration && !isNaN(preloadingVid.duration)) {
-                  durationStr = formatDuration(preloadingVid.duration);
-                }
-                resolve();
-              };
-              preloadingVid.onerror = () => {
-                clearTimeout(timer);
-                resolve();
-              };
-              preloadingVid.src = targetInfo.url;
-            } else {
-              resolve();
-            }
-          });
-
-          await Promise.all([mediaPreloadPromise, minWaitPromise]);
-
+        if (targetInfo.type !== 'folder') {
+          const { promise, cleanup } = preloadMediaMetadata(targetInfo);
+          mediaCleanup = cleanup;
+          const [{ width, height, durationStr }] = await Promise.all([promise, minWaitPromise]);
           if (!isMounted) return;
 
-          const kind = resolveMediaKind(targetInfo.type, itemName, targetInfo.extension);
-          const dimensions = (w > 0 && h > 0)
-            ? `${w} × ${h}`
-            : (targetInfo.resolution ? String(targetInfo.resolution).replace('x', ' × ') : '');
-          const modFormatted = formatModifiedDate(targetInfo.mod_time);
-
-          setInfoData({
-            name: itemName,
-            path: pathName,
-            drive: driveName,
-            type: targetInfo.type,
-            thumbnailUrl: targetInfo.thumbnail_url || targetInfo.url || '',
-            kind,
-            isFolder: false,
-            sizeFormatted: formatStorageBytes(totalBytes),
-            sizeBytes: `${totalBytes.toLocaleString()} bytes`,
-            dimensions,
-            duration: durationStr,
-            containsSummary: '',
-            containsDetail: '',
-            containsText: '',
-            whereText: displayWhere,
-            modifiedText: modFormatted,
-          });
+          setInfoData(buildMediaItemInfoData(targetInfo, { width, height, durationStr, displayWhere }));
           return;
         }
 
-        // Trường hợp là Thư mục (Folder)
         if (!host || !port) {
           await minWaitPromise;
           if (isMounted) {
-            setInfoData({
-              name: itemName,
-              path: pathName,
-              drive: driveName,
-              type: 'folder',
-              thumbnailUrl: '',
-              kind: 'Folder',
-              isFolder: true,
-              previews: Array.isArray(targetInfo.previews) ? targetInfo.previews : [],
-              sizeFormatted: '0 B',
-              sizeBytes: '0 bytes',
-              dimensions: '',
-              duration: '',
-              containsSummary: 'Zero items',
-              containsDetail: 'Zero items',
-              containsText: 'Zero items',
-              whereText: displayWhere,
-              modifiedText: '—',
-            });
+            setInfoData(buildFolderItemInfoData(targetInfo, null, displayWhere));
           }
           return;
         }
 
-        // Gọi API thống kê thư mục từ Coordinator (Storage worker xử lý)
         const [statsRes] = await Promise.all([
-          getFolderStatsApi(host, port, { drive: driveName, path: pathName }),
+          getFolderStatsApi(host, port, { drive: targetInfo.drive, path: targetInfo.path }),
           minWaitPromise,
         ]);
-
         if (!isMounted) return;
 
-        let totalBytes = 0;
-        let directFolders = 0;
-        let directPictures = 0;
-        let directVideos = 0;
-        let directTotal = 0;
-        let latestModTime = null;
-
-        if (statsRes && statsRes.ok && statsRes.data) {
-          const data = statsRes.data;
-          totalBytes = data.total_size || 0;
-          directFolders = data.direct_folders || 0;
-          directPictures = data.direct_pictures || 0;
-          directVideos = data.direct_videos || 0;
-          directTotal = data.direct_total ?? (directFolders + directPictures + directVideos);
-          if (data.latest_mod) {
-            latestModTime = data.latest_mod;
-          }
-        }
-
-        const modFormatted = formatModifiedDate(latestModTime);
-
-        // Chuỗi hiển thị thành phần trực tiếp bên trong (Contains - 100% English)
-        const parts = [];
-        if (directFolders > 0) parts.push(`${directFolders} ${directFolders === 1 ? 'folder' : 'folders'}`);
-        if (directPictures > 0) parts.push(`${directPictures} ${directPictures === 1 ? 'photo' : 'photos'}`);
-        if (directVideos > 0) parts.push(`${directVideos} ${directVideos === 1 ? 'video' : 'videos'}`);
-
-        const summaryStr = directTotal === 0
-          ? 'Zero items'
-          : `${directTotal} ${directTotal === 1 ? 'item' : 'items'}`;
-        const detailStr = parts.length > 0
-          ? parts.join(', ')
-          : summaryStr;
-
-        setInfoData({
-          name: itemName,
-          path: pathName,
-          drive: driveName,
-          type: 'folder',
-          thumbnailUrl: '',
-          kind: 'Folder',
-          isFolder: true,
-          previews: Array.isArray(targetInfo.previews) ? targetInfo.previews : [],
-          sizeFormatted: formatStorageBytes(totalBytes),
-          sizeBytes: `${totalBytes.toLocaleString()} bytes`,
-          dimensions: '',
-          duration: '',
-          containsSummary: summaryStr,
-          containsDetail: detailStr,
-          containsText: summaryStr,
-          whereText: displayWhere,
-          modifiedText: modFormatted,
-        });
+        setInfoData(buildFolderItemInfoData(targetInfo, statsRes?.ok ? statsRes.data : null, displayWhere));
       } catch {
         if (isMounted) {
-          setInfoData({
-            name: itemName,
-            path: pathName,
-            drive: driveName,
-            type: targetInfo.type || 'folder',
-            thumbnailUrl: targetInfo.thumbnail_url || targetInfo.url || '',
-            kind: targetInfo.type === 'folder' ? 'Folder' : resolveMediaKind(targetInfo.type, itemName, targetInfo.extension),
-            isFolder: targetInfo.type === 'folder',
-            previews: Array.isArray(targetInfo.previews) ? targetInfo.previews : [],
-            sizeFormatted: '0 B',
-            sizeBytes: '0 bytes',
-            dimensions: '',
-            duration: '',
-            containsSummary: 'Zero items',
-            containsDetail: 'Zero items',
-            containsText: 'Zero items',
-            whereText: displayWhere,
-            modifiedText: '—',
-          });
+          setInfoData(buildInitialInfoData(targetInfo));
         }
       } finally {
         if (isMounted) {
@@ -406,22 +422,9 @@ export default function useGetInfoModal() {
 
     return () => {
       isMounted = false;
-      if (preloadingImg) {
-        preloadingImg.onload = null;
-        preloadingImg.onerror = null;
-        preloadingImg.src = '';
-        preloadingImg = null;
-      }
-      if (preloadingVid) {
-        preloadingVid.onloadedmetadata = null;
-        preloadingVid.onerror = null;
-        preloadingVid.src = '';
-        try {
-          preloadingVid.load();
-        } catch {
-          // ignore
-        }
-        preloadingVid = null;
+      if (mediaCleanup) {
+        mediaCleanup();
+        mediaCleanup = null;
       }
     };
   }, [isGetInfoOpen, targetInfo, serverConfig]);

@@ -5,8 +5,56 @@ import { renameFolderApi } from '../api/apiCoordinator';
 import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
 
 /**
+ * Kiểm tra tính hợp lệ của thao tác đổi tên thư mục
+ * @param {string} newName
+ * @param {string} originalName
+ * @param {string} targetPath
+ * @returns {{ valid: boolean, shouldSubmit: boolean, error?: string, trimmed: string }}
+ */
+export function validateRenameFolderInput(newName, originalName, targetPath) {
+  const trimmed = String(newName || '').trim();
+  if (!trimmed) {
+    return { valid: false, shouldSubmit: false, error: 'Folder name cannot be empty.', trimmed: '' };
+  }
+  if (/[\\/:*?"<>|]/.test(trimmed)) {
+    return { valid: false, shouldSubmit: false, error: 'Folder name cannot contain characters \\ / : * ? " < > |', trimmed };
+  }
+  if (trimmed === originalName) {
+    return { valid: true, shouldSubmit: false, trimmed };
+  }
+  if (!targetPath || targetPath === '/' || targetPath === '.') {
+    return { valid: false, shouldSubmit: false, error: 'Cannot rename root drive folder.', trimmed };
+  }
+  return { valid: true, shouldSubmit: true, trimmed };
+}
+
+/**
+ * Phát các sự kiện giao diện khi đổi tên thư mục thành công
+ * @param {object} params
+ * @param {string} params.targetPath
+ * @param {string} params.trimmedName
+ * @param {string} params.oldName
+ * @param {string} params.drive
+ * @param {object} params.data
+ */
+export function dispatchFolderRenamedEvents({ targetPath, trimmedName, oldName, drive, data }) {
+  window.dispatchEvent(
+    new CustomEvent('folder-renamed', {
+      detail: {
+        oldPath: targetPath,
+        newPath: data?.path || targetPath,
+        newName: trimmedName,
+        oldName,
+        drive,
+        data,
+      },
+    })
+  );
+}
+
+/**
  * Custom Hook quản lý toàn bộ nghiệp vụ, trạng thái mở/đóng và tương tác đổi tên thư mục
- * Tuân thủ Quy tắc 8, 9, 10, 14 và 15 của frontend/web/AGENTS.md
+ * Tuân thủ Quy tắc 8, 9, 10, 14, 15 và 16 của frontend/web/AGENTS.md
  */
 export default function useRenameModal() {
   const location = useLocation();
@@ -84,21 +132,20 @@ export default function useRenameModal() {
   }, [isSubmitting, closeRenameFolder]);
 
   const handleRename = useCallback(async () => {
-    const trimmed = folderName.trim();
-    if (!trimmed) {
-      setError('Folder name cannot be empty.');
+    const targetPath = renameTarget?.path || '';
+    const { valid, shouldSubmit, error: validationError, trimmed } = validateRenameFolderInput(
+      folderName,
+      renameTarget?.name,
+      targetPath
+    );
+
+    if (!valid) {
+      setError(validationError);
       inputRef.current?.focus();
       return;
     }
 
-    if (/[\\/:*?"<>|]/.test(trimmed)) {
-      setError('Folder name cannot contain characters \\ / : * ? " < > |');
-      inputRef.current?.focus();
-      return;
-    }
-
-    // Nếu tên không đổi: đóng modal không cần gọi API
-    if (trimmed === renameTarget?.name) {
+    if (!shouldSubmit) {
       closeRenameFolder();
       return;
     }
@@ -111,12 +158,6 @@ export default function useRenameModal() {
     const { host, port } = resolveCoordinatorHostPort(serverConfig);
     if (!host || !port) {
       setError('Missing server connection information.');
-      return;
-    }
-
-    const targetPath = renameTarget?.path || '';
-    if (!targetPath || targetPath === '/' || targetPath === '.') {
-      setError('Cannot rename root drive folder.');
       return;
     }
 
@@ -147,19 +188,13 @@ export default function useRenameModal() {
         message: `Folder renamed to "${trimmed}" successfully`,
       });
 
-      // Phát sự kiện để ContentsView và SidebarTree cập nhật ngay lập tức
-      window.dispatchEvent(
-        new CustomEvent('folder-renamed', {
-          detail: {
-            oldPath: targetPath,
-            newPath: res.data?.path || targetPath,
-            newName: trimmed,
-            oldName: renameTarget?.name,
-            drive: activeDriveId,
-            data: res.data,
-          },
-        })
-      );
+      dispatchFolderRenamedEvents({
+        targetPath,
+        trimmedName: trimmed,
+        oldName: renameTarget?.name,
+        drive: activeDriveId,
+        data: res.data,
+      });
 
       closeRenameFolder();
     } catch (err) {

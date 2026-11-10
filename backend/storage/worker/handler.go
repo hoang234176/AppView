@@ -2020,6 +2020,233 @@ func (h *Handler) HandleFolderTreeMessage(msg Message, send SendFunc) {
 	})
 }
 
+// ---------------------------------------------------------------------------
+// Pure Helpers: Pagination, Validation & Execution (Rule 16 Decomposition)
+// ---------------------------------------------------------------------------
+
+func paginateSlice[T any](items []T, page, limit int) []T {
+	if limit <= 0 {
+		return items
+	}
+	if page < 1 {
+		page = 1
+	}
+	total := len(items)
+	start := (page - 1) * limit
+	if start < 0 {
+		start = 0
+	}
+	if start >= total {
+		return items[:0]
+	}
+	end := start + limit
+	if end > total {
+		end = total
+	}
+	return items[start:end]
+}
+
+func populateMediaURLs(drive string, pictures []*models.PictureItem, videos []*models.VideoItem) {
+	for i := range pictures {
+		encodedPath := utils.EncodePathSegments(pictures[i].Path)
+		pictures[i].URL = fmt.Sprintf("http://127.0.0.1:8080/api/v1/pictures/%s/%s", drive, encodedPath)
+		pictures[i].ThumbnailURL = fmt.Sprintf("http://127.0.0.1:8080/api/v1/thumbnails/%s/%s", drive, encodedPath)
+	}
+	for i := range videos {
+		encodedPath := utils.EncodePathSegments(videos[i].Path)
+		videos[i].URL = fmt.Sprintf("http://127.0.0.1:8080/api/v1/videos/%s/%s", drive, encodedPath)
+		videos[i].ThumbnailURL = fmt.Sprintf("http://127.0.0.1:8080/api/v1/thumbnails/%s/%s", drive, encodedPath)
+	}
+}
+
+func computeDirectItemCounts(fullDir string) (directFolders, directPictures, directVideos, directTotal int) {
+	entries, readErr := os.ReadDir(fullDir)
+	if readErr != nil {
+		return 0, 0, 0, 0
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if strings.HasPrefix(name, ".") || strings.HasPrefix(name, "$") {
+			continue
+		}
+		if entry.IsDir() {
+			directFolders++
+		} else if utils.IsImageFile(name) {
+			directPictures++
+		} else if utils.IsVideoFile(name) {
+			directVideos++
+		}
+	}
+	return directFolders, directPictures, directVideos, directFolders + directPictures + directVideos
+}
+
+func validateStorageFolderName(name string) *ErrorPayload {
+	trimmed := strings.TrimSpace(name)
+	if trimmed == "" {
+		return &ErrorPayload{Code: "INVALID_FOLDER_NAME", Message: "Folder name cannot be empty"}
+	}
+	if strings.ContainsAny(trimmed, "/\\:*?\"<>|") || trimmed == "." || trimmed == ".." {
+		return &ErrorPayload{Code: "INVALID_FOLDER_NAME", Message: "Folder name contains invalid characters"}
+	}
+	return nil
+}
+
+func resolveFolderParentPath(p string) string {
+	dir := filepath.ToSlash(filepath.Dir(p))
+	if dir == "." || dir == "/" {
+		return ""
+	}
+	return dir
+}
+
+func mapStorageOSError(err error, defaultCode string) string {
+	if errors.Is(err, os.ErrExist) {
+		return "FOLDER_ALREADY_EXISTS"
+	}
+	if errors.Is(err, os.ErrPermission) {
+		return "PERMISSION_DENIED"
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return "FOLDER_NOT_FOUND"
+	}
+	return defaultCode
+}
+
+func executeStorageItemDelete(targetDrive, targetRelPath, itemType string) (bool, error) {
+	switch itemType {
+	case "picture", "photo", "image":
+		out, err := deleteop.ExecuteDeletePhoto(deleteop.PhotoDeleteParams{
+			Drive: targetDrive,
+			Path:  targetRelPath,
+		})
+		if out != nil {
+			return out.Deleted, err
+		}
+		return false, err
+	case "video":
+		out, err := deleteop.ExecuteDeleteVideo(deleteop.VideoDeleteParams{
+			Drive: targetDrive,
+			Path:  targetRelPath,
+		})
+		if out != nil {
+			return out.Deleted, err
+		}
+		return false, err
+	case "file":
+		out, err := deleteop.ExecuteDeletePhoto(deleteop.PhotoDeleteParams{
+			Drive: targetDrive,
+			Path:  targetRelPath,
+		})
+		if out != nil {
+			return out.Deleted, err
+		}
+		return false, err
+	default:
+		out, err := deleteop.ExecuteDeleteFolder(deleteop.FolderDeleteParams{
+			Drive: targetDrive,
+			Path:  targetRelPath,
+		})
+		if out != nil {
+			return out.Deleted, err
+		}
+		return false, err
+	}
+}
+
+func executeSingleCopyOperation(taskID, srcDrive, destDrive, srcRelPath, destRelFolder, itemType, resolution string) (FolderCopyResult, *ErrorPayload) {
+	switch itemType {
+	case "folder":
+		res, err := copyop.ExecuteCopyFolder(copyop.FolderCopyParams{
+			SrcDrive:      srcDrive,
+			SrcRelPath:    srcRelPath,
+			DestDrive:     destDrive,
+			DestRelFolder: destRelFolder,
+			Resolution:    resolution,
+			TaskID:        taskID,
+		})
+		if err != nil {
+			code := "COPY_FAILED"
+			if strings.Contains(err.Error(), "CIRCULAR_COPY") {
+				code = "CIRCULAR_COPY"
+			} else if strings.Contains(err.Error(), "CANNOT_REPLACE_SELF") {
+				code = "CANNOT_REPLACE_SELF"
+			} else if strings.Contains(err.Error(), "CANNOT_MERGE_SELF") {
+				code = "CANNOT_MERGE_SELF"
+			}
+			return FolderCopyResult{}, &ErrorPayload{Code: code, Message: err.Error()}
+		}
+		return FolderCopyResult{
+			SrcDrive:     res.SrcDrive,
+			SrcPath:      res.SrcPath,
+			DestDrive:    res.DestDrive,
+			DestPath:     res.DestPath,
+			NewPath:      res.NewPath,
+			NewName:      res.NewName,
+			Copied:       res.Copied,
+			Conflict:     res.Conflict,
+			ConflictItem: res.ConflictItem,
+		}, nil
+	case "video":
+		res, err := copyop.ExecuteCopyVideo(copyop.VideoCopyParams{
+			SrcDrive:      srcDrive,
+			SrcRelPath:    srcRelPath,
+			DestDrive:     destDrive,
+			DestRelFolder: destRelFolder,
+			Resolution:    resolution,
+			TaskID:        taskID,
+		})
+		if err != nil {
+			code := "COPY_FAILED"
+			if strings.Contains(err.Error(), "CANNOT_REPLACE_SELF") {
+				code = "CANNOT_REPLACE_SELF"
+			}
+			return FolderCopyResult{}, &ErrorPayload{Code: code, Message: err.Error()}
+		}
+		return FolderCopyResult{
+			SrcDrive:     res.SrcDrive,
+			SrcPath:      res.SrcPath,
+			DestDrive:    res.DestDrive,
+			DestPath:     res.DestPath,
+			NewPath:      res.NewPath,
+			NewName:      res.NewName,
+			Copied:       res.Copied,
+			Conflict:     res.Conflict,
+			ConflictItem: res.ConflictItem,
+		}, nil
+	default: // picture or file
+		res, err := copyop.ExecuteCopyPhoto(copyop.PhotoCopyParams{
+			SrcDrive:      srcDrive,
+			SrcRelPath:    srcRelPath,
+			DestDrive:     destDrive,
+			DestRelFolder: destRelFolder,
+			Resolution:    resolution,
+			TaskID:        taskID,
+		})
+		if err != nil {
+			code := "COPY_FAILED"
+			if strings.Contains(err.Error(), "CANNOT_REPLACE_SELF") {
+				code = "CANNOT_REPLACE_SELF"
+			}
+			return FolderCopyResult{}, &ErrorPayload{Code: code, Message: err.Error()}
+		}
+		return FolderCopyResult{
+			SrcDrive:     res.SrcDrive,
+			SrcPath:      res.SrcPath,
+			DestDrive:    res.DestDrive,
+			DestPath:     res.DestPath,
+			NewPath:      res.NewPath,
+			NewName:      res.NewName,
+			Copied:       res.Copied,
+			Conflict:     res.Conflict,
+			ConflictItem: res.ConflictItem,
+		}, nil
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Worker Message Handlers (Single Responsibility & Extensible)
+// ---------------------------------------------------------------------------
+
 func (h *Handler) HandleFolderContentsMessage(msg Message, send SendFunc) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -2088,53 +2315,9 @@ func (h *Handler) HandleFolderContentsMessage(msg Message, send SendFunc) {
 	totalPictures := len(pictures)
 	totalVideos := len(videos)
 
-	if folderLimit > 0 {
-		start := (folderPage - 1) * folderLimit
-		if start < 0 {
-			start = 0
-		}
-		if start >= totalFolders {
-			folders = folders[:0]
-		} else {
-			end := start + folderLimit
-			if end > totalFolders {
-				end = totalFolders
-			}
-			folders = folders[start:end]
-		}
-	}
-
-	if pictureLimit > 0 {
-		start := (picturePage - 1) * pictureLimit
-		if start < 0 {
-			start = 0
-		}
-		if start >= totalPictures {
-			pictures = pictures[:0]
-		} else {
-			end := start + pictureLimit
-			if end > totalPictures {
-				end = totalPictures
-			}
-			pictures = pictures[start:end]
-		}
-	}
-
-	if videoLimit > 0 {
-		start := (videoPage - 1) * videoLimit
-		if start < 0 {
-			start = 0
-		}
-		if start >= totalVideos {
-			videos = videos[:0]
-		} else {
-			end := start + videoLimit
-			if end > totalVideos {
-				end = totalVideos
-			}
-			videos = videos[start:end]
-		}
-	}
+	folders = paginateSlice(folders, folderPage, folderLimit)
+	pictures = paginateSlice(pictures, picturePage, pictureLimit)
+	videos = paginateSlice(videos, videoPage, videoLimit)
 
 	if folders == nil {
 		folders = []*models.FolderItem{}
@@ -2146,18 +2329,7 @@ func (h *Handler) HandleFolderContentsMessage(msg Message, send SendFunc) {
 		videos = []*models.VideoItem{}
 	}
 
-	for i := range pictures {
-		encodedPath := utils.EncodePathSegments(pictures[i].Path)
-		pictures[i].URL = fmt.Sprintf("http://127.0.0.1:8080/api/v1/pictures/%s/%s", req.Drive, encodedPath)
-		pictures[i].ThumbnailURL = fmt.Sprintf("http://127.0.0.1:8080/api/v1/thumbnails/%s/%s", req.Drive, encodedPath)
-	}
-
-	for i := range videos {
-		encodedPath := utils.EncodePathSegments(videos[i].Path)
-		videos[i].URL = fmt.Sprintf("http://127.0.0.1:8080/api/v1/videos/%s/%s", req.Drive, encodedPath)
-		videos[i].ThumbnailURL = fmt.Sprintf("http://127.0.0.1:8080/api/v1/thumbnails/%s/%s", req.Drive, encodedPath)
-	}
-
+	populateMediaURLs(req.Drive, pictures, videos)
 	utils.PopulateFolderPreviews(req.Drive, rootPath, folders, "http://127.0.0.1:8080")
 
 	_ = send(Message{
@@ -2217,11 +2389,6 @@ func (h *Handler) HandleFolderStatsMessage(msg Message, send SendFunc) {
 					if strings.HasPrefix(d.Name(), ".") || strings.HasPrefix(d.Name(), "$") {
 						return filepath.SkipDir
 					}
-					rel, _ := filepath.Rel(rootPath, p)
-					relSlash := filepath.ToSlash(rel)
-					if relSlash != "." && relSlash != "" {
-						// Do not overwrite folder_meta with empty previews during recursive stats calculation
-					}
 					return nil
 				}
 				if strings.HasPrefix(d.Name(), ".") {
@@ -2263,24 +2430,7 @@ func (h *Handler) HandleFolderStatsMessage(msg Message, send SendFunc) {
 		stats = &metadata.FolderRecursiveStats{}
 	}
 
-	// Đếm chính xác số lượng thư mục, ảnh và video trực tiếp nằm trong thư mục này (không đệ quy)
-	var directFolders, directPictures, directVideos int
-	if entries, readErr := os.ReadDir(fullDir); readErr == nil {
-		for _, entry := range entries {
-			name := entry.Name()
-			if strings.HasPrefix(name, ".") || strings.HasPrefix(name, "$") {
-				continue
-			}
-			if entry.IsDir() {
-				directFolders++
-			} else if utils.IsImageFile(name) {
-				directPictures++
-			} else if utils.IsVideoFile(name) {
-				directVideos++
-			}
-		}
-	}
-	directTotal := directFolders + directPictures + directVideos
+	directFolders, directPictures, directVideos, directTotal := computeDirectItemCounts(fullDir)
 
 	latestMod := stats.LatestMod
 	if latestMod == 0 {
@@ -2326,20 +2476,11 @@ func (h *Handler) HandleFolderCreateMessage(msg Message, send SendFunc) {
 	}
 
 	name := strings.TrimSpace(req.Name)
-	if name == "" {
+	if errPayload := validateStorageFolderName(name); errPayload != nil {
 		_ = send(Message{
 			Type:   FolderCreate,
 			TaskID: msg.TaskID,
-			Error:  &ErrorPayload{Code: "INVALID_FOLDER_NAME", Message: "Folder name cannot be empty"},
-		})
-		return
-	}
-
-	if strings.ContainsAny(name, "/\\:*?\"<>|") || name == "." || name == ".." {
-		_ = send(Message{
-			Type:   FolderCreate,
-			TaskID: msg.TaskID,
-			Error:  &ErrorPayload{Code: "INVALID_FOLDER_NAME", Message: "Folder name contains invalid characters"},
+			Error:  errPayload,
 		})
 		return
 	}
@@ -2356,26 +2497,12 @@ func (h *Handler) HandleFolderCreateMessage(msg Message, send SendFunc) {
 
 	folder, err := utils.CreateSubFolder(rootPath, targetRelPath, name)
 	if err != nil {
-		code := "FOLDER_CREATE_FAILED"
-		if errors.Is(err, os.ErrExist) {
-			code = "FOLDER_ALREADY_EXISTS"
-		} else if errors.Is(err, os.ErrPermission) {
-			code = "PERMISSION_DENIED"
-		}
 		_ = send(Message{
 			Type:   FolderCreate,
 			TaskID: msg.TaskID,
-			Error:  &ErrorPayload{Code: code, Message: err.Error()},
+			Error:  &ErrorPayload{Code: mapStorageOSError(err, "FOLDER_CREATE_FAILED"), Message: err.Error()},
 		})
 		return
-	}
-
-	folderParent := func(p string) string {
-		dir := filepath.ToSlash(filepath.Dir(p))
-		if dir == "." || dir == "/" {
-			return ""
-		}
-		return dir
 	}
 
 	_ = events.Publish(events.FilesystemEvent{
@@ -2383,7 +2510,7 @@ func (h *Handler) HandleFolderCreateMessage(msg Message, send SendFunc) {
 		Drive:      targetDrive,
 		Path:       folder.Path,
 		NewPath:    folder.Path,
-		ParentPath: folderParent(folder.Path),
+		ParentPath: resolveFolderParentPath(folder.Path),
 		Item:       folder,
 	})
 
@@ -2414,20 +2541,11 @@ func (h *Handler) HandleFolderRenameMessage(msg Message, send SendFunc) {
 	}
 
 	newName := strings.TrimSpace(req.NewName)
-	if newName == "" {
+	if errPayload := validateStorageFolderName(newName); errPayload != nil {
 		_ = send(Message{
 			Type:   FolderRename,
 			TaskID: msg.TaskID,
-			Error:  &ErrorPayload{Code: "INVALID_FOLDER_NAME", Message: "Folder name cannot be empty"},
-		})
-		return
-	}
-
-	if strings.ContainsAny(newName, "/\\:*?\"<>|") || newName == "." || newName == ".." {
-		_ = send(Message{
-			Type:   FolderRename,
-			TaskID: msg.TaskID,
-			Error:  &ErrorPayload{Code: "INVALID_FOLDER_NAME", Message: "Folder name contains invalid characters"},
+			Error:  errPayload,
 		})
 		return
 	}
@@ -2450,28 +2568,12 @@ func (h *Handler) HandleFolderRenameMessage(msg Message, send SendFunc) {
 
 	folder, err := utils.RenameSubFolder(rootPath, targetRelPath, newName)
 	if err != nil {
-		code := "FOLDER_RENAME_FAILED"
-		if errors.Is(err, os.ErrExist) {
-			code = "FOLDER_ALREADY_EXISTS"
-		} else if errors.Is(err, os.ErrPermission) {
-			code = "PERMISSION_DENIED"
-		} else if errors.Is(err, os.ErrNotExist) {
-			code = "FOLDER_NOT_FOUND"
-		}
 		_ = send(Message{
 			Type:   FolderRename,
 			TaskID: msg.TaskID,
-			Error:  &ErrorPayload{Code: code, Message: err.Error()},
+			Error:  &ErrorPayload{Code: mapStorageOSError(err, "FOLDER_RENAME_FAILED"), Message: err.Error()},
 		})
 		return
-	}
-
-	folderParent := func(p string) string {
-		dir := filepath.ToSlash(filepath.Dir(p))
-		if dir == "." || dir == "/" {
-			return ""
-		}
-		return dir
 	}
 
 	_ = events.Publish(events.FilesystemEvent{
@@ -2480,7 +2582,7 @@ func (h *Handler) HandleFolderRenameMessage(msg Message, send SendFunc) {
 		Path:       targetRelPath,
 		OldPath:    targetRelPath,
 		NewPath:    folder.Path,
-		ParentPath: folderParent(folder.Path),
+		ParentPath: resolveFolderParentPath(folder.Path),
 		Item:       folder,
 	})
 
@@ -2536,58 +2638,12 @@ func (h *Handler) HandleFolderDeleteMessage(msg Message, send SendFunc) {
 		}
 	}
 
-	var deleted bool
-	var err error
-	switch itemType {
-	case "picture", "photo", "image":
-		out, delErr := deleteop.ExecuteDeletePhoto(deleteop.PhotoDeleteParams{
-			Drive: targetDrive,
-			Path:  targetRelPath,
-		})
-		if out != nil {
-			deleted = out.Deleted
-		}
-		err = delErr
-	case "video":
-		out, delErr := deleteop.ExecuteDeleteVideo(deleteop.VideoDeleteParams{
-			Drive: targetDrive,
-			Path:  targetRelPath,
-		})
-		if out != nil {
-			deleted = out.Deleted
-		}
-		err = delErr
-	case "file":
-		out, delErr := deleteop.ExecuteDeletePhoto(deleteop.PhotoDeleteParams{
-			Drive: targetDrive,
-			Path:  targetRelPath,
-		})
-		if out != nil {
-			deleted = out.Deleted
-		}
-		err = delErr
-	default:
-		out, delErr := deleteop.ExecuteDeleteFolder(deleteop.FolderDeleteParams{
-			Drive: targetDrive,
-			Path:  targetRelPath,
-		})
-		if out != nil {
-			deleted = out.Deleted
-		}
-		err = delErr
-	}
-
+	deleted, err := executeStorageItemDelete(targetDrive, targetRelPath, itemType)
 	if err != nil {
-		code := "FOLDER_DELETE_FAILED"
-		if errors.Is(err, os.ErrPermission) {
-			code = "PERMISSION_DENIED"
-		} else if errors.Is(err, os.ErrNotExist) {
-			code = "FOLDER_NOT_FOUND"
-		}
 		_ = send(Message{
 			Type:   FolderDelete,
 			TaskID: msg.TaskID,
-			Error:  &ErrorPayload{Code: code, Message: err.Error()},
+			Error:  &ErrorPayload{Code: mapStorageOSError(err, "FOLDER_DELETE_FAILED"), Message: err.Error()},
 		})
 		return
 	}
@@ -2645,8 +2701,6 @@ func (h *Handler) HandleFolderCopyMessage(msg Message, send SendFunc) {
 	}
 
 	srcRoot := configs.ResolveDriveRoot(srcDrive)
-	_ = destDrive
-
 	fullSrc := filepath.Join(srcRoot, srcRelPath)
 	info, err := os.Stat(fullSrc)
 	if err != nil {
@@ -2685,110 +2739,12 @@ func (h *Handler) HandleFolderCopyMessage(msg Message, send SendFunc) {
 		}
 	}
 
-	if itemType == "folder" {
-		res, err := copyop.ExecuteCopyFolder(copyop.FolderCopyParams{
-			SrcDrive:      srcDrive,
-			SrcRelPath:    srcRelPath,
-			DestDrive:     destDrive,
-			DestRelFolder: destRelFolder,
-			Resolution:    req.Resolution,
-			TaskID:        msg.TaskID,
-		})
-		if err != nil {
-			code := "COPY_FAILED"
-			if strings.Contains(err.Error(), "CIRCULAR_COPY") {
-				code = "CIRCULAR_COPY"
-			}
-			if strings.Contains(err.Error(), "CANNOT_REPLACE_SELF") {
-				code = "CANNOT_REPLACE_SELF"
-			}
-			if strings.Contains(err.Error(), "CANNOT_MERGE_SELF") {
-				code = "CANNOT_MERGE_SELF"
-			}
-			_ = send(Message{
-				Type:   FolderCopy,
-				TaskID: msg.TaskID,
-				Error:  &ErrorPayload{Code: code, Message: err.Error()},
-			})
-			return
-		}
-
+	result, errPayload := executeSingleCopyOperation(msg.TaskID, srcDrive, destDrive, srcRelPath, destRelFolder, itemType, req.Resolution)
+	if errPayload != nil {
 		_ = send(Message{
 			Type:   FolderCopy,
 			TaskID: msg.TaskID,
-			Result: FolderCopyResult{
-				SrcDrive:     res.SrcDrive,
-				SrcPath:      res.SrcPath,
-				DestDrive:    res.DestDrive,
-				DestPath:     res.DestPath,
-				NewPath:      res.NewPath,
-				NewName:      res.NewName,
-				Copied:       res.Copied,
-				Conflict:     res.Conflict,
-				ConflictItem: res.ConflictItem,
-			},
-		})
-		return
-	}
-
-	if itemType == "video" {
-		res, err := copyop.ExecuteCopyVideo(copyop.VideoCopyParams{
-			SrcDrive:      srcDrive,
-			SrcRelPath:    srcRelPath,
-			DestDrive:     destDrive,
-			DestRelFolder: destRelFolder,
-			Resolution:    req.Resolution,
-			TaskID:        msg.TaskID,
-		})
-		if err != nil {
-			code := "COPY_FAILED"
-			if strings.Contains(err.Error(), "CANNOT_REPLACE_SELF") {
-				code = "CANNOT_REPLACE_SELF"
-			}
-			_ = send(Message{
-				Type:   FolderCopy,
-				TaskID: msg.TaskID,
-				Error:  &ErrorPayload{Code: code, Message: err.Error()},
-			})
-			return
-		}
-
-		_ = send(Message{
-			Type:   FolderCopy,
-			TaskID: msg.TaskID,
-			Result: FolderCopyResult{
-				SrcDrive:     res.SrcDrive,
-				SrcPath:      res.SrcPath,
-				DestDrive:    res.DestDrive,
-				DestPath:     res.DestPath,
-				NewPath:      res.NewPath,
-				NewName:      res.NewName,
-				Copied:       res.Copied,
-				Conflict:     res.Conflict,
-				ConflictItem: res.ConflictItem,
-			},
-		})
-		return
-	}
-
-	// Default to photo / file copy via copyop.ExecuteCopyPhoto
-	res, err := copyop.ExecuteCopyPhoto(copyop.PhotoCopyParams{
-		SrcDrive:      srcDrive,
-		SrcRelPath:    srcRelPath,
-		DestDrive:     destDrive,
-		DestRelFolder: destRelFolder,
-		Resolution:    req.Resolution,
-		TaskID:        msg.TaskID,
-	})
-	if err != nil {
-		code := "COPY_FAILED"
-		if strings.Contains(err.Error(), "CANNOT_REPLACE_SELF") {
-			code = "CANNOT_REPLACE_SELF"
-		}
-		_ = send(Message{
-			Type:   FolderCopy,
-			TaskID: msg.TaskID,
-			Error:  &ErrorPayload{Code: code, Message: err.Error()},
+			Error:  errPayload,
 		})
 		return
 	}
@@ -2796,17 +2752,7 @@ func (h *Handler) HandleFolderCopyMessage(msg Message, send SendFunc) {
 	_ = send(Message{
 		Type:   FolderCopy,
 		TaskID: msg.TaskID,
-		Result: FolderCopyResult{
-			SrcDrive:     res.SrcDrive,
-			SrcPath:      res.SrcPath,
-			DestDrive:    res.DestDrive,
-			DestPath:     res.DestPath,
-			NewPath:      res.NewPath,
-			NewName:      res.NewName,
-			Copied:       res.Copied,
-			Conflict:     res.Conflict,
-			ConflictItem: res.ConflictItem,
-		},
+		Result: result,
 	})
 }
 
