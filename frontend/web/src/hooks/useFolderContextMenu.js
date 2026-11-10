@@ -7,7 +7,7 @@ import usePasteItem from './usePasteItem';
  * Tuân thủ Quy tắc 8, 9, 10, 14 và 15 của frontend/web/AGENTS.md
  */
 export default function useFolderContextMenu() {
-  const { openRenameFolder, openGetInfo, openDeleteFolder, copyItem, cutItem, copyToClipboard, copyFolders } = useLayout();
+  const { openRenameFolder, openGetInfo, openDeleteFolder, copyItem, copyItems, cutItem, copyToClipboard, copyFolders } = useLayout();
   const { canPaste, isPasting, copiedCount, handlePaste } = usePasteItem();
   const [isOpen, setIsOpen] = useState(false);
   const [menuPos, setMenuPos] = useState({ x: 0, y: 0 });
@@ -104,9 +104,11 @@ export default function useFolderContextMenu() {
           cutItem(folder);
         }
       } else if (actionKey === 'copy' && folder) {
-        const folderItems = selectedItems.filter((i) => !i.type || i.type === 'folder');
-        if (folderItems.length > 1 && copyFolders) {
-          copyFolders(folderItems);
+        if (selectedItems.length > 1) {
+          const doCopy = copyItems || copyFolders;
+          if (doCopy) {
+            doCopy(selectedItems);
+          }
         } else if (copyItem) {
           copyItem(folder);
         } else if (copyToClipboard) {
@@ -134,7 +136,7 @@ export default function useFolderContextMenu() {
         openDeleteFolder(folder);
       }
     },
-    [handleClose, cutItem, copyItem, copyFolders, copyToClipboard, selectedItems, openRenameFolder, openGetInfo, openDeleteFolder, canPaste, isPasting, handlePaste]
+    [handleClose, cutItem, copyItem, copyItems, copyFolders, copyToClipboard, selectedItems, openRenameFolder, openGetInfo, openDeleteFolder, canPaste, isPasting, handlePaste]
   );
 
   return {

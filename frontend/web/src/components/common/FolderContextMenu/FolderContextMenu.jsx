@@ -28,7 +28,7 @@ function FolderContextMenu() {
   if (!isOpen) return null;
 
   const isFolder = !targetFolder?.type || targetFolder.type === 'folder';
-  const selectedFoldersCount = selectedItems?.filter((i) => !i.type || i.type === 'folder')?.length || 1;
+  const selectedItemsCount = selectedItems?.length || 1;
 
   return createPortal(
     <div
@@ -66,7 +66,7 @@ function FolderContextMenu() {
           <CopyIcon />
         </span>
         <span className="folder-context-menu__label">
-          {selectedFoldersCount > 1 ? `Copy (${selectedFoldersCount} items)` : 'Copy'}
+          {selectedItemsCount > 1 ? `Copy (${selectedItemsCount} items)` : 'Copy'}
         </span>
       </button>
 

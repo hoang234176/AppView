@@ -191,6 +191,8 @@ func (c *Client) connectOnce(ctx context.Context) error {
 			go c.handler.HandleFolderCopyMessage(incoming, safeConn.Send)
 		case FolderMove:
 			go c.handler.HandleFolderMoveMessage(incoming, safeConn.Send)
+		case BatchCopy:
+			go c.handler.HandleBatchCopyMessage(incoming, safeConn.Send)
 		case ProtocolError:
 			if incoming.Error != nil {
 				utils.LogEvent("WARN", "storage worker coordinator protocol error", map[string]any{"workerId": c.config.WorkerID, "error": incoming.Error.Message})

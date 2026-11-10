@@ -1166,3 +1166,26 @@ func (c *Coordinator) MoveFolder(ctx context.Context, req protocol.FolderMoveReq
 	}
 	return &res, nil
 }
+
+func (c *Coordinator) CopyBatch(ctx context.Context, req protocol.BatchCopyRequestPayload) (*protocol.BatchCopyResult, error) {
+	storageWorker, ok := c.workers.AnyFor(string(protocol.DownloadFile))
+	if !ok {
+		return nil, fmt.Errorf("storage worker is unavailable")
+	}
+	payload := mustJSON(req)
+	resp, err := c.CallWorkerRPC(ctx, storageWorker.ID, protocol.Message{
+		Type:    protocol.BatchCopy,
+		Payload: payload,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if resp.Error != nil {
+		return nil, fmt.Errorf("%s: %s", resp.Error.Code, resp.Error.Message)
+	}
+	var res protocol.BatchCopyResult
+	if err := json.Unmarshal(resp.Result, &res); err != nil {
+		return nil, fmt.Errorf("invalid response from storage worker: %w", err)
+	}
+	return &res, nil
+}

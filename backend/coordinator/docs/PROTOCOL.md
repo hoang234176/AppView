@@ -21,6 +21,7 @@ All messages use the `internal/protocol.Message` JSON envelope. Fields not relev
 | `cookie.save` | coordinator ↔ Storage worker | `taskId`, `payload`/`result` | Persists verified cookies with 0600 file permissions on Storage. |
 | `cookie.get` | Download worker ↔ coordinator ↔ Storage | `taskId`, `payload`/`result` | In-memory cookie retrieval for media extraction without filesystem access. |
 | `cookie.verify` | coordinator ↔ Download worker | `taskId`, `payload`/`result` | In-memory candidate cookie verification against platform extraction. |
+| `batch.copy` | coordinator ↔ Storage worker | `taskId`, `payload`/`result` | Multi-item copy (folders, pictures, videos) with batch conflict handling. |
 | `download_event` | coordinator → frontend | `download.jobId`, `download.kind` | Small all-client download-history invalidation. |
 | `error` | coordinator → worker | `error.code`, `error.message` | Protocol validation error. |
 

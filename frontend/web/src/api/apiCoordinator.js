@@ -21,6 +21,7 @@ export const DELETE_VIDEO_API = '/api/v1/video';
 export const COPY_FOLDER_API = '/api/v1/copy/folder';
 export const COPY_PICTURE_API = '/api/v1/copy/picture';
 export const COPY_VIDEO_API = '/api/v1/copy/video';
+export const COPY_BATCH_API = '/api/v1/copy/batch';
 export const MOVE_FOLDER_API = '/api/v1/folder/move';
 export const MOVE_PICTURE_API = '/api/v1/move/picture';
 export const MOVE_VIDEO_API = '/api/v1/move/video';
@@ -45,6 +46,7 @@ export const DEFAULT_DELETE_VIDEO_TIMEOUT_MS = 10000;
 export const DEFAULT_COPY_FOLDER_TIMEOUT_MS = 0; // 0 = Không giới hạn timeout
 export const DEFAULT_COPY_PICTURE_TIMEOUT_MS = 0; // 0 = Không giới hạn timeout
 export const DEFAULT_COPY_VIDEO_TIMEOUT_MS = 0; // 0 = Không giới hạn timeout
+export const DEFAULT_COPY_BATCH_TIMEOUT_MS = 0; // 0 = Không giới hạn timeout
 export const DEFAULT_MOVE_FOLDER_TIMEOUT_MS = 0; // 0 = Không giới hạn timeout
 export const DEFAULT_MOVE_PICTURE_TIMEOUT_MS = 0; // 0 = Không giới hạn timeout
 export const DEFAULT_MOVE_VIDEO_TIMEOUT_MS = 0; // 0 = Không giới hạn timeout
@@ -1111,6 +1113,34 @@ export async function copyVideoApi(
 }
 
 /**
+ * Gửi yêu cầu sao chép hàng loạt mục (thư mục, ảnh, video) tới Server qua endpoint POST /api/v1/copy/batch
+ * Tuân thủ Quy tắc 8 (try...catch...finally)
+ * @param {string} host - Host hoặc IP Coordinator
+ * @param {string|number} port - Cổng của Coordinator
+ * @param {object} payload - { items, src_drive, dest_drive, dest_path, resolutions }
+ * @param {number} timeoutMs - Thời gian chờ tối đa (0 = không giới hạn)
+ * @returns {Promise<{ ok: boolean, isConflict?: boolean, conflictData?: object, data?: object, message?: string, error?: string }>}
+ */
+export async function copyBatchApi(
+  host,
+  port,
+  payload = {},
+  timeoutMs = DEFAULT_COPY_BATCH_TIMEOUT_MS
+) {
+  try {
+    return await postItemOperation(COPY_BATCH_API, 'Batch copy', host, port, payload, timeoutMs);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err.message || 'Error communicating with server.',
+    };
+  } finally {
+    // Hoàn tất chu kỳ gọi sao chép hàng loạt
+  }
+}
+
+
+/**
  * Di chuyển thư mục qua endpoint POST /api/v1/folder/move
  * @param {string} host - Host hoặc IP Coordinator
  * @param {string|number} port - Cổng Coordinator
@@ -1204,6 +1234,7 @@ export default {
   COPY_FOLDER_API,
   COPY_PICTURE_API,
   COPY_VIDEO_API,
+  COPY_BATCH_API,
   MOVE_FOLDER_API,
   MOVE_PICTURE_API,
   MOVE_VIDEO_API,
@@ -1222,6 +1253,7 @@ export default {
   DEFAULT_COPY_FOLDER_TIMEOUT_MS,
   DEFAULT_COPY_PICTURE_TIMEOUT_MS,
   DEFAULT_COPY_VIDEO_TIMEOUT_MS,
+  DEFAULT_COPY_BATCH_TIMEOUT_MS,
   DEFAULT_MOVE_FOLDER_TIMEOUT_MS,
   DEFAULT_MOVE_PICTURE_TIMEOUT_MS,
   DEFAULT_MOVE_VIDEO_TIMEOUT_MS,
@@ -1240,6 +1272,7 @@ export default {
   copyFolderApi,
   copyPictureApi,
   copyVideoApi,
+  copyBatchApi,
   moveFolderApi,
   movePictureApi,
   moveVideoApi,

@@ -132,8 +132,9 @@
 - **Ngoại lệ chuẩn**: Chỉ sử dụng `cursor: text` cho các ô nhập văn bản (`input`, `textarea`) và `cursor: not-allowed` cho các phần tử ở trạng thái bị vô hiệu hóa (`disabled`).
 
 ## 16. Quy tắc Thiết kế Hàm Tinh sạch & Kiến trúc Mở rộng (Decomposition & Extensibility Invariant)
-- **Cấm ôm đồm hàm xử lý quá dài (No Monolithic / Bloated Functions)**:
-  - Tuyệt đối không viết các hàm xử lý cồng kềnh, ôm đồm nhiều trách nhiệm (trên 30-40 dòng gộp chung validation, API dispatch, UI state, xử lý lỗi, side-effects) khi logic có thể bóc tách thành các hàm con độc lập, đơn trách nhiệm (Single Responsibility Principle).
+- **Cấm ôm đồm, nhồi nhét logic vào một function (No Monolithic / Bloated Functions)**:
+  - Tuyệt đối không nhồi nhét toàn bộ luồng xử lý vào một hàm lớn. Không viết các hàm xử lý cồng kềnh, ôm đồm nhiều trách nhiệm (trên 30-40 dòng gộp chung validation, API dispatch, UI state, xử lý lỗi, side-effects).
+  - **Bắt buộc tách hàm theo chức năng nhỏ (Small Single-Purpose Functions)**: Luôn phân rã logic thành các hàm con nhỏ chuyên biệt, mỗi hàm chỉ đảm nhận một nhiệm vụ duy nhất (Single Responsibility Principle) như: kiểm tra hợp lệ dữ liệu (`validate...`), chuẩn hóa đường dẫn (`sanitize...`), gửi API (`execute...`), xử lý sự kiện giao diện (`dispatch...`).
 - **Phân tích Khả năng Mở rộng — Cấm Code bẩn / Chắp vá (Design for Extensibility, Zero Dirty Code)**:
   - Khi thiết kế tính năng (như sao chép/dán nhiều mục), bắt buộc phân tích lộ trình mở rộng toàn diện của hệ thống (mở rộng từ Folder sang Picture, Video, File hỗn hợp, thao tác Cut, Move, Delete, Batch Download).
   - Tuyệt đối không hardcode chắp vá, nhồi nhét `if/else` chằng chịt tạm thời chỉ để giải quyết tình huống trước mắt.

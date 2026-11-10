@@ -447,6 +447,91 @@ func (h *FolderHandler) copyItem(writer http.ResponseWriter, request *http.Reque
 	})
 }
 
+func (h *FolderHandler) CopyBatch(writer http.ResponseWriter, request *http.Request) {
+	defer func() {
+		if r := recover(); r != nil {
+			writeJSON(writer, http.StatusInternalServerError, map[string]string{
+				"error": fmt.Sprintf("Internal server error: %v", r),
+			})
+		}
+	}()
+
+	if request.Method != http.MethodPost {
+		writeJSON(writer, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		return
+	}
+
+	var req protocol.BatchCopyRequestPayload
+	if err := json.NewDecoder(request.Body).Decode(&req); err != nil {
+		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "invalid request payload"})
+		return
+	}
+
+	if len(req.Items) == 0 {
+		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "items cannot be empty"})
+		return
+	}
+
+	if req.SrcDrive == "" {
+		req.SrcDrive = "HDD"
+	}
+	if req.DestDrive == "" {
+		req.DestDrive = req.SrcDrive
+	}
+	req.DestPath = strings.TrimSpace(req.DestPath)
+
+	validItems := make([]protocol.BatchCopyItem, 0, len(req.Items))
+	for _, item := range req.Items {
+		item.Path = strings.TrimSpace(item.Path)
+		if item.Path == "" || item.Path == "/" || item.Path == "." {
+			continue
+		}
+		if item.Type == "" {
+			item.Type = "folder"
+		}
+		validItems = append(validItems, item)
+	}
+
+	if len(validItems) == 0 {
+		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "no valid items to copy"})
+		return
+	}
+	req.Items = validItems
+
+	ctx := request.Context()
+	res, err := h.coordinator.CopyBatch(ctx, req)
+	if err != nil {
+		errStr := err.Error()
+		if strings.Contains(strings.ToLower(errStr), "unavailable") {
+			writeJSON(writer, http.StatusServiceUnavailable, map[string]string{"error": errStr})
+			return
+		}
+		if strings.Contains(errStr, "CIRCULAR_COPY") {
+			writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "Cannot copy a folder into itself or its subfolder"})
+			return
+		}
+		writeJSON(writer, http.StatusInternalServerError, map[string]string{"error": errStr})
+		return
+	}
+
+	if res.Conflict {
+		writeJSON(writer, http.StatusConflict, map[string]any{
+			"status":        "conflict",
+			"conflict":      true,
+			"conflict_item": res.ConflictItem,
+			"message":       fmt.Sprintf("An item named '%s' already exists in destination", res.ConflictItem),
+			"data":          res,
+		})
+		return
+	}
+
+	writeJSON(writer, http.StatusOK, map[string]any{
+		"message": "Items copied successfully",
+		"data":    res,
+	})
+}
+
+
 func (h *FolderHandler) MoveFolder(writer http.ResponseWriter, request *http.Request) {
 	h.moveItem(writer, request, "folder")
 }

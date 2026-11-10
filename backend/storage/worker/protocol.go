@@ -36,6 +36,7 @@ const (
 	FolderDelete       = "folder.delete"
 	FolderCopy         = "folder.copy"
 	FolderMove         = "folder.move"
+	BatchCopy          = "batch.copy"
 	BatchJobProgressMessage = "batch_job_progress"
 
 	CapabilityDownloadFile = "download_file"
@@ -270,4 +271,41 @@ type FolderMoveResult struct {
 	Moved        bool   `json:"moved"`
 	Conflict     bool   `json:"conflict,omitempty"`
 	ConflictItem string `json:"conflict_item,omitempty"`
+}
+
+type BatchCopyItem struct {
+	Path       string `json:"path"`
+	Type       string `json:"type,omitempty"`       // "folder", "picture", "video"
+	Resolution string `json:"resolution,omitempty"` // "overwrite", "keep_both", "skip"
+}
+
+type BatchCopyRequestPayload struct {
+	Items       []BatchCopyItem   `json:"items"`
+	SrcDrive    string            `json:"src_drive"`
+	DestDrive   string            `json:"dest_drive"`
+	DestPath    string            `json:"dest_path"`
+	Resolutions map[string]string `json:"resolutions,omitempty"`
+}
+
+type BatchCopyItemResult struct {
+	Path         string `json:"path"`
+	Type         string `json:"type"`
+	Copied       bool   `json:"copied"`
+	NewPath      string `json:"new_path,omitempty"`
+	Conflict     bool   `json:"conflict,omitempty"`
+	ConflictItem string `json:"conflict_item,omitempty"`
+	Error        string `json:"error,omitempty"`
+}
+
+type BatchCopyResult struct {
+	SrcDrive     string                `json:"src_drive"`
+	DestDrive    string                `json:"dest_drive"`
+	DestPath     string                `json:"dest_path"`
+	Copied       bool                  `json:"copied"`
+	TotalItems   int                   `json:"total_items"`
+	SuccessCount int                   `json:"success_count"`
+	FailedCount  int                   `json:"failed_count"`
+	Conflict     bool                  `json:"conflict,omitempty"`
+	ConflictItem string                `json:"conflict_item,omitempty"`
+	Items        []BatchCopyItemResult `json:"items"`
 }

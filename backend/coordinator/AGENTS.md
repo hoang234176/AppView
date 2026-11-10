@@ -11,6 +11,7 @@ It MUST NOT resolve URLs, download files, process media, access local storage, o
 1. Read `ARCHITECTURE.md` and its Change Map.
 2. Open only the files listed there before expanding scope.
 3. Do not change `backend/download` or `backend/storage` business logic unless the task explicitly authorizes worker-adapter integration.
+4. Do not cram all logic into a single monolithic function. Decompose handlers into small, single-purpose functions (validation, payload extraction, dispatching, response formatting) for reusability and extensibility.
 
 ## API contracts — preserve unless versioning is explicit
 

@@ -260,25 +260,27 @@ export function LayoutProvider({ children }) {
     });
   }, [triggerNotification]);
 
-  const copyFolders = useCallback((folders) => {
-    if (!Array.isArray(folders) || folders.length === 0) return;
-    const cleanFolders = folders.map((f) => ({
-      name: f.name || '',
-      path: f.path || f.srcPath || '',
-      type: 'folder',
-      drive: f.drive || f.srcDrive || 'HDD',
+  const copyItems = useCallback((items) => {
+    if (!Array.isArray(items) || items.length === 0) return;
+    const cleanItems = items.map((it) => ({
+      name: it.name || '',
+      path: it.path || it.srcPath || '',
+      type: it.type || 'folder',
+      drive: it.drive || it.srcDrive || 'HDD',
       mode: 'copy',
-      thumbnail_url: f.thumbnail_url || f.url || '',
-      url: f.url || '',
+      thumbnail_url: it.thumbnail_url || it.url || '',
+      url: it.url || '',
     }));
-    setCopiedItem(cleanFolders[0]);
-    setCopiedItems(cleanFolders);
+    setCopiedItem(cleanItems[0]);
+    setCopiedItems(cleanItems);
     triggerNotification({
       type: 'success',
-      title: cleanFolders.length > 1 ? `${cleanFolders.length} Folders Copied` : 'Folder Copied',
-      message: cleanFolders.length > 1 ? `Ready to paste ${cleanFolders.length} folders` : `Ready to paste: "${cleanFolders[0].name}"`,
+      title: cleanItems.length > 1 ? `${cleanItems.length} Items Copied` : 'Item Copied',
+      message: cleanItems.length > 1 ? `Ready to paste ${cleanItems.length} items` : `Ready to paste: "${cleanItems[0].name}"`,
     });
   }, [triggerNotification]);
+
+  const copyFolders = copyItems;
 
   const cutItem = useCallback((item) => {
     if (!item) return;
@@ -701,6 +703,7 @@ export function LayoutProvider({ children }) {
     copiedItem,
     copiedItems,
     copyItem,
+    copyItems,
     copyFolders,
     cutItem,
     clearCopiedItem,
@@ -766,6 +769,7 @@ export function LayoutProvider({ children }) {
     copiedItem,
     copiedItems,
     copyItem,
+    copyItems,
     copyFolders,
     cutItem,
     clearCopiedItem,

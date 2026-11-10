@@ -2810,6 +2810,206 @@ func (h *Handler) HandleFolderCopyMessage(msg Message, send SendFunc) {
 	})
 }
 
+func copySingleBatchItem(taskID string, item BatchCopyItem, srcDrive, destDrive, destRelFolder, srcRoot string, resolutions map[string]string) (BatchCopyItemResult, bool) {
+	cleanItemPath := filepath.ToSlash(filepath.Clean(strings.TrimSpace(item.Path)))
+	if cleanItemPath == "." || cleanItemPath == "/" || cleanItemPath == "" {
+		return BatchCopyItemResult{Path: cleanItemPath, Type: item.Type, Copied: false, Error: "invalid item path"}, false
+	}
+
+	resVal := item.Resolution
+	if resVal == "" && resolutions != nil {
+		if r, ok := resolutions[cleanItemPath]; ok {
+			resVal = r
+		} else if r, ok := resolutions[filepath.Base(cleanItemPath)]; ok {
+			resVal = r
+		}
+	}
+
+	fullSrc := filepath.Join(srcRoot, cleanItemPath)
+	info, err := os.Stat(fullSrc)
+	if err != nil {
+		return BatchCopyItemResult{
+			Path:   cleanItemPath,
+			Type:   item.Type,
+			Copied: false,
+			Error:  err.Error(),
+		}, false
+	}
+
+	if info.IsDir() && strings.EqualFold(srcDrive, destDrive) {
+		cleanSrcSlash := strings.Trim(cleanItemPath, "/")
+		cleanDestSlash := strings.Trim(destRelFolder, "/")
+		if cleanDestSlash == cleanSrcSlash || strings.HasPrefix(cleanDestSlash, cleanSrcSlash+"/") {
+			return BatchCopyItemResult{
+				Path:   cleanItemPath,
+				Type:   "folder",
+				Copied: false,
+				Error:  "Cannot copy a folder into itself or its subfolder",
+			}, false
+		}
+	}
+
+	itemType := strings.ToLower(strings.TrimSpace(item.Type))
+	if itemType == "" {
+		if info.IsDir() {
+			itemType = "folder"
+		} else {
+			itemType = "picture"
+		}
+	}
+
+	if itemType == "folder" {
+		cRes, cErr := copyop.ExecuteCopyFolder(copyop.FolderCopyParams{
+			SrcDrive:      srcDrive,
+			SrcRelPath:    cleanItemPath,
+			DestDrive:     destDrive,
+			DestRelFolder: destRelFolder,
+			Resolution:    resVal,
+			TaskID:        taskID,
+		})
+		if cErr != nil {
+			return BatchCopyItemResult{Path: cleanItemPath, Type: "folder", Copied: false, Error: cErr.Error()}, false
+		}
+		if cRes.Conflict {
+			return BatchCopyItemResult{
+				Path:         cleanItemPath,
+				Type:         "folder",
+				Copied:       false,
+				Conflict:     true,
+				ConflictItem: cRes.ConflictItem,
+			}, true
+		}
+		return BatchCopyItemResult{Path: cleanItemPath, Type: "folder", Copied: true, NewPath: cRes.NewPath}, false
+	}
+
+	if itemType == "video" {
+		vRes, vErr := copyop.ExecuteCopyVideo(copyop.VideoCopyParams{
+			SrcDrive:      srcDrive,
+			SrcRelPath:    cleanItemPath,
+			DestDrive:     destDrive,
+			DestRelFolder: destRelFolder,
+			Resolution:    resVal,
+			TaskID:        taskID,
+		})
+		if vErr != nil {
+			return BatchCopyItemResult{Path: cleanItemPath, Type: "video", Copied: false, Error: vErr.Error()}, false
+		}
+		if vRes.Conflict {
+			return BatchCopyItemResult{
+				Path:         cleanItemPath,
+				Type:         "video",
+				Copied:       false,
+				Conflict:     true,
+				ConflictItem: vRes.ConflictItem,
+			}, true
+		}
+		return BatchCopyItemResult{Path: cleanItemPath, Type: "video", Copied: true, NewPath: vRes.NewPath}, false
+	}
+
+	pRes, pErr := copyop.ExecuteCopyPhoto(copyop.PhotoCopyParams{
+		SrcDrive:      srcDrive,
+		SrcRelPath:    cleanItemPath,
+		DestDrive:     destDrive,
+		DestRelFolder: destRelFolder,
+		Resolution:    resVal,
+		TaskID:        taskID,
+	})
+	if pErr != nil {
+		return BatchCopyItemResult{Path: cleanItemPath, Type: "picture", Copied: false, Error: pErr.Error()}, false
+	}
+	if pRes.Conflict {
+		return BatchCopyItemResult{
+			Path:         cleanItemPath,
+			Type:         "picture",
+			Copied:       false,
+			Conflict:     true,
+			ConflictItem: pRes.ConflictItem,
+		}, true
+	}
+	return BatchCopyItemResult{Path: cleanItemPath, Type: "picture", Copied: true, NewPath: pRes.NewPath}, false
+}
+
+func (h *Handler) HandleBatchCopyMessage(msg Message, send SendFunc) {
+	defer func() {
+		if r := recover(); r != nil {
+			_ = send(Message{
+				Type:   BatchCopy,
+				TaskID: msg.TaskID,
+				Error:  &ErrorPayload{Code: "INTERNAL_PANIC", Message: fmt.Sprintf("panic recovered: %v", r)},
+			})
+		}
+	}()
+
+	var req BatchCopyRequestPayload
+	if len(msg.Payload) > 0 {
+		_ = json.Unmarshal(msg.Payload, &req)
+	}
+
+	if len(req.Items) == 0 {
+		_ = send(Message{
+			Type:   BatchCopy,
+			TaskID: msg.TaskID,
+			Error:  &ErrorPayload{Code: "INVALID_REQUEST", Message: "Items list is empty"},
+		})
+		return
+	}
+
+	srcDrive := strings.TrimSpace(req.SrcDrive)
+	if srcDrive == "" {
+		srcDrive = "HDD"
+	}
+	destDrive := strings.TrimSpace(req.DestDrive)
+	if destDrive == "" {
+		destDrive = srcDrive
+	}
+
+	destRelFolder := filepath.ToSlash(filepath.Clean(strings.TrimSpace(req.DestPath)))
+	if destRelFolder == "." || destRelFolder == "/" {
+		destRelFolder = ""
+	}
+
+	srcRoot := configs.ResolveDriveRoot(srcDrive)
+	itemResults := make([]BatchCopyItemResult, 0, len(req.Items))
+	successCount := 0
+	failedCount := 0
+	hasConflict := false
+	conflictItemName := ""
+
+	for _, item := range req.Items {
+		itemRes, conflict := copySingleBatchItem(msg.TaskID, item, srcDrive, destDrive, destRelFolder, srcRoot, req.Resolutions)
+		itemResults = append(itemResults, itemRes)
+
+		if conflict {
+			hasConflict = true
+			conflictItemName = itemRes.ConflictItem
+			break
+		}
+		if itemRes.Copied {
+			successCount++
+		} else {
+			failedCount++
+		}
+	}
+
+	_ = send(Message{
+		Type:   BatchCopy,
+		TaskID: msg.TaskID,
+		Result: BatchCopyResult{
+			SrcDrive:     srcDrive,
+			DestDrive:    destDrive,
+			DestPath:     destRelFolder,
+			Copied:       successCount > 0 && !hasConflict,
+			TotalItems:   len(req.Items),
+			SuccessCount: successCount,
+			FailedCount:  failedCount,
+			Conflict:     hasConflict,
+			ConflictItem: conflictItemName,
+			Items:        itemResults,
+		},
+	})
+}
+
+
 func (h *Handler) HandleFolderMoveMessage(msg Message, send SendFunc) {
 	defer func() {
 		if r := recover(); r != nil {

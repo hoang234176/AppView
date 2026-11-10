@@ -148,6 +148,38 @@ export function copySingleItem({ selectedKeys, displayItems, copyItem }) {
 export const copySelectedItems = copySingleItem;
 
 /**
+ * Thực hiện hành động sao chép nhiều mục (hỗ trợ cả Thư mục, Hình ảnh, Video)
+ * Tuân thủ Quy tắc 8 (try-catch-finally) và Quy tắc 16 (Function Decomposition & Extensibility)
+ * @param {Object} params
+ * @param {Array} params.items - Danh sách các mục cần sao chép
+ * @param {Function} params.copyItems - Hàm copyItems từ useLayout()
+ * @returns {boolean} true nếu sao chép thành công
+ */
+export function copyMultipleItems({ items, copyItems }) {
+  try {
+    if (!Array.isArray(items) || items.length === 0) return false;
+
+    if (copyItems && typeof copyItems === 'function') {
+      copyItems(items);
+    }
+
+    const pathsText = items.map((it) => it.path).filter(Boolean).join('\n');
+    if (pathsText && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(pathsText).catch((err) => {
+        console.warn('[selectionShortcuts] Failed to write paths to clipboard:', err);
+      });
+    }
+
+    return true;
+  } catch (err) {
+    console.error('[selectionShortcuts] Error in copyMultipleItems:', err);
+    return false;
+  } finally {
+    // Hoàn tất chu kỳ sao chép nhiều mục
+  }
+}
+
+/**
  * Kiểm tra sự kiện bàn phím có phải là tổ hợp phím Cắt (Cmd + X trên Mac / Ctrl + X trên Windows)
  * @param {KeyboardEvent} e - Sự kiện bàn phím
  * @returns {boolean} true nếu là Cmd+X hoặc Ctrl+X

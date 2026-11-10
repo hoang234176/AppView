@@ -5,6 +5,7 @@
 `backend/storage` is a Go Fiber service. It owns all local filesystem operations: folder CRUD, media serving/streaming, thumbnail generation, archive job lifecycle (download → extract → scan → convert → commit), and the `download_file` Coordinator worker adapter.
 
 It is local-first by design and MUST NOT be redesigned to a remote storage service without an explicit architectural decision.
+Do not cram all logic into a single monolithic function. Decompose handlers into small, single-purpose functions (validation, path resolution, worker dispatch, conflict handling) for clean reusability and extensibility.
 
 ## Key files
 

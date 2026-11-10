@@ -10,15 +10,15 @@ import Loading from '../../../../common/Loading/Loading';
 import MediaCard from '../../../../common/MediaCard/MediaCard';
 import SelectionBox from '../../../../common/SelectionBox/SelectionBox';
 import TreeChevronIcon from '../../../../../assets/icons/TreeChevronIcon';
-import { isSelectAllShortcut, isCopyShortcut, isPasteShortcut, isCutShortcut, shouldBypassShortcut, selectAllItems, copySingleItem, cutSingleItem, pasteSingleItem } from '../../../../../utils/shortcuts/selectionShortcuts';
-import { copyMultipleFolders, pasteMultipleFolders } from '../../../../../utils/shortcuts/folderShortcuts';
+import { isSelectAllShortcut, isCopyShortcut, isPasteShortcut, isCutShortcut, shouldBypassShortcut, selectAllItems, copySingleItem, copyMultipleItems, cutSingleItem, pasteSingleItem } from '../../../../../utils/shortcuts/selectionShortcuts';
+import { pasteMultipleFolders } from '../../../../../utils/shortcuts/folderShortcuts';
 import './ContentsView.css';
 
 function ContentsView() {
   const { driveId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { searchQuery, clearSearchQuery, sortBy = 'name', activeCopyingJobs = [], isResizing = false, copyItem, cutItem, copyFolders, copiedItems = [] } = useLayout();
+  const { searchQuery, clearSearchQuery, sortBy = 'name', activeCopyingJobs = [], isResizing = false, copyItem, copyItems, cutItem, copyFolders, copiedItems = [] } = useLayout();
   const { isPasting, handlePaste } = usePasteItem();
   const containerRef = useRef(null);
 
@@ -238,11 +238,10 @@ function ContentsView() {
         } else if (isCopyShortcut(e)) {
           if (selectedKeys.size > 0) {
             e.preventDefault();
-            const selectedFolders = displayItems.filter(
-              (i) => selectedKeys.has(i.itemKey) && (!i.type || i.type === 'folder')
-            );
-            if (selectedFolders.length > 1 && copyFolders) {
-              copyMultipleFolders({ folders: selectedFolders, copyFolders });
+            const selectedItems = displayItems.filter((i) => selectedKeys.has(i.itemKey));
+            if (selectedItems.length > 1) {
+              const doCopy = copyItems || copyFolders;
+              copyMultipleItems({ items: selectedItems, copyItems: doCopy });
             } else {
               copySingleItem({ selectedKeys, displayItems, copyItem });
             }
@@ -271,7 +270,7 @@ function ContentsView() {
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [displayItems, selectedKeys, copyItem, copyFolders, cutItem, copiedItems, isPasting, handlePaste, activeDrive, currentPath]);
+  }, [displayItems, selectedKeys, copyItem, copyItems, copyFolders, cutItem, copiedItems, isPasting, handlePaste, activeDrive, currentPath]);
 
   const handleItemContextMenu = useCallback((item, e) => {
     e.preventDefault();
@@ -283,10 +282,8 @@ function ContentsView() {
       setSelectedKeys(targetKeys);
     }
 
-    // Lọc danh sách các mục đang được chọn (chỉ dành cho thư mục khi chọn nhiều)
-    const selectedFolders = displayItems.filter(
-      (i) => targetKeys.has(i.itemKey) && (!i.type || i.type === 'folder')
-    );
+    // Lấy toàn bộ danh sách các mục đang được chọn (thư mục, hình ảnh, video)
+    const selectedItems = displayItems.filter((i) => targetKeys.has(i.itemKey));
 
     window.dispatchEvent(new CustomEvent('close-more-menu'));
     window.dispatchEvent(
@@ -295,7 +292,7 @@ function ContentsView() {
           clientX: e.clientX,
           clientY: e.clientY,
           target: item,
-          selectedItems: selectedFolders.length > 0 ? selectedFolders : [item],
+          selectedItems: selectedItems.length > 0 ? selectedItems : [item],
         },
       })
     );
