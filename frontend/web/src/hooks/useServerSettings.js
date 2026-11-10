@@ -3,6 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import useLayout from './useLayout';
 import { checkCoordinatorHealth } from '../api/apiCoordinator';
 
+/**
+ * Xác thực định dạng Host và Port máy chủ
+ * Tuân thủ Quy tắc 16 (Validation Helper)
+ */
 export function validateHostAndPort(targetHost, targetPort) {
   if (!targetHost || !targetPort) {
     return {
@@ -55,6 +59,86 @@ export function validateHostAndPort(targetHost, targetPort) {
   return { valid: true, hostError: false, portError: false };
 }
 
+/**
+ * Thực hiện kiểm tra kết nối tới Coordinator qua endpoint /health
+ * Tuân thủ Quy tắc 8 (try...catch...finally) và Quy tắc 16
+ */
+async function probeCoordinatorHealth(targetHost, targetPort, minDelayMs = 0) {
+  const minDelayPromise = minDelayMs > 0
+    ? new Promise((resolve) => setTimeout(resolve, minDelayMs))
+    : Promise.resolve();
+
+  try {
+    const [result] = await Promise.all([
+      checkCoordinatorHealth(targetHost, targetPort),
+      minDelayPromise,
+    ]);
+    return result;
+  } catch (err) {
+    return {
+      ok: false,
+      error: err.message || 'An unexpected error occurred while connecting.',
+    };
+  } finally {
+    // Hoàn tất chu kỳ kiểm tra kết nối máy chủ
+  }
+}
+
+/**
+ * Ghi an toàn cấu hình máy chủ vào localStorage
+ * Tuân thủ Quy tắc 8 và Quy tắc 16
+ */
+function persistServerConfigToStorage(targetHost, targetPort) {
+  try {
+    let currentSetting = {};
+    if (typeof window !== 'undefined') {
+      const raw = localStorage.getItem('setting');
+      if (raw) {
+        currentSetting = JSON.parse(raw) || {};
+      }
+      currentSetting['connect-server'] = {
+        coordinator: {
+          host: targetHost,
+          port: targetPort,
+        },
+        download: currentSetting['connect-server']?.download || { host: '', port: '' },
+        storage: currentSetting['connect-server']?.storage || { host: '', port: '' },
+      };
+      localStorage.setItem('setting', JSON.stringify(currentSetting));
+    }
+  } catch (e) {
+    console.error('Error saving setting to localStorage', e);
+  } finally {
+    // Hoàn tất chu kỳ ghi cấu hình
+  }
+}
+
+/**
+ * Đọc cấu hình máy chủ ban đầu từ session hoặc localStorage
+ */
+function getInitialServerField(serverConfig, field) {
+  if (serverConfig?.coordinator?.[field]) {
+    return serverConfig.coordinator[field];
+  }
+  try {
+    if (typeof window !== 'undefined') {
+      const raw = localStorage.getItem('setting');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const coord = parsed?.['connect-server']?.coordinator || parsed?.['connect-server'];
+        return coord?.[field] || '';
+      }
+    }
+  } catch {
+    // Bỏ qua lỗi parse
+  }
+  return '';
+}
+
+/**
+ * Custom Hook quản lý cấu hình và kết nối máy chủ Coordinator
+ * Tuân thủ Quy tắc 8, 9, 10, 14, 15 và 16 của frontend/web/AGENTS.md
+ */
 export default function useServerSettings() {
   const {
     isSettingsClosing,
@@ -67,43 +151,8 @@ export default function useServerSettings() {
   const navigate = useNavigate();
 
   // Đọc cấu hình ban đầu: ưu tiên giá trị phiên serverConfig, fallback sang localStorage
-  const [host, setHostState] = useState(() => {
-    if (serverConfig?.coordinator?.host) {
-      return serverConfig.coordinator.host;
-    }
-    try {
-      if (typeof window !== 'undefined') {
-        const raw = localStorage.getItem('setting');
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          const coord = parsed?.['connect-server']?.coordinator || parsed?.['connect-server'];
-          return coord?.host || '';
-        }
-      }
-    } catch {
-      // Bỏ qua lỗi parse
-    }
-    return '';
-  });
-
-  const [port, setPortState] = useState(() => {
-    if (serverConfig?.coordinator?.port) {
-      return serverConfig.coordinator.port;
-    }
-    try {
-      if (typeof window !== 'undefined') {
-        const raw = localStorage.getItem('setting');
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          const coord = parsed?.['connect-server']?.coordinator || parsed?.['connect-server'];
-          return coord?.port || '';
-        }
-      }
-    } catch {
-      // Bỏ qua lỗi parse
-    }
-    return '';
-  });
+  const [host, setHostState] = useState(() => getInitialServerField(serverConfig, 'host'));
+  const [port, setPortState] = useState(() => getInitialServerField(serverConfig, 'port'));
 
   const [hostError, setHostError] = useState(false);
   const [portError, setPortError] = useState(false);
@@ -150,13 +199,8 @@ export default function useServerSettings() {
     }
 
     setIsConnecting(true);
-
     try {
-      const [result] = await Promise.all([
-        checkCoordinatorHealth(targetHost, targetPort),
-        new Promise((resolve) => setTimeout(resolve, 400)),
-      ]);
-
+      const result = await probeCoordinatorHealth(targetHost, targetPort, 400);
       if (result.ok) {
         setHostError(false);
         setPortError(false);
@@ -171,23 +215,14 @@ export default function useServerSettings() {
           message: `Connected to server at http://${targetHost}:${targetPort}`,
         });
         return true;
-      } else {
-        setHostError(true);
-        setPortError(true);
-        triggerNotification({
-          type: 'error',
-          title: 'Connection Failed',
-          message: result.error || `Unable to connect to server at http://${targetHost}:${targetPort}`,
-        });
-        return false;
       }
-    } catch (err) {
+
       setHostError(true);
       setPortError(true);
       triggerNotification({
         type: 'error',
-        title: 'Connection Error',
-        message: err.message || 'An unexpected error occurred while connecting.',
+        title: 'Connection Failed',
+        message: result.error || `Unable to connect to server at http://${targetHost}:${targetPort}`,
       });
       return false;
     } finally {
@@ -202,15 +237,12 @@ export default function useServerSettings() {
 
     const currentVerifiedHost = serverConfig?.coordinator?.host?.trim() || '';
     const currentVerifiedPort = serverConfig?.coordinator?.port?.trim() || '';
-
-    // Nếu thông tin server không thay đổi so với cấu hình đã xác thực trong session
     const isUnchanged = targetHost === currentVerifiedHost && targetPort === currentVerifiedPort;
 
     if (isUnchanged) {
       setHostError(false);
       setPortError(false);
     } else {
-      // Xác thực định dạng trước
       const validation = validateHostAndPort(targetHost, targetPort);
       if (!validation.valid) {
         if (validation.hostError) setHostError(true);
@@ -223,59 +255,27 @@ export default function useServerSettings() {
         return false;
       }
 
-      // Kiểm tra thực tế xem server mới có hoạt động không
-      try {
-        const result = await checkCoordinatorHealth(targetHost, targetPort);
-        if (!result.ok) {
-          setHostError(true);
-          setPortError(true);
-          triggerNotification({
-            type: 'error',
-            title: 'Cannot Save',
-            message: result.error || `Failed to connect to server at http://${targetHost}:${targetPort}. Settings were not saved.`,
-          });
-          return false;
-        }
-
-        // Kết nối thành công -> cập nhật vào session state
-        setHostError(false);
-        setPortError(false);
-        setServerConfig((prev) => ({
-          ...prev,
-          coordinator: { host: targetHost, port: targetPort },
-        }));
-      } catch (err) {
+      const result = await probeCoordinatorHealth(targetHost, targetPort);
+      if (!result.ok) {
         setHostError(true);
         setPortError(true);
         triggerNotification({
           type: 'error',
           title: 'Cannot Save',
-          message: err.message || 'Unable to connect to server. Settings were not saved.',
+          message: result.error || `Failed to connect to server at http://${targetHost}:${targetPort}. Settings were not saved.`,
         });
         return false;
       }
+
+      setHostError(false);
+      setPortError(false);
+      setServerConfig((prev) => ({
+        ...prev,
+        coordinator: { host: targetHost, port: targetPort },
+      }));
     }
 
-    // Ghi an toàn vào localStorage
-    try {
-      let currentSetting = {};
-      const raw = localStorage.getItem('setting');
-      if (raw) {
-        currentSetting = JSON.parse(raw) || {};
-      }
-      currentSetting['connect-server'] = {
-        coordinator: {
-          host: targetHost,
-          port: targetPort,
-        },
-        download: currentSetting['connect-server']?.download || { host: '', port: '' },
-        storage: currentSetting['connect-server']?.storage || { host: '', port: '' },
-      };
-      localStorage.setItem('setting', JSON.stringify(currentSetting));
-    } catch (e) {
-      console.error('Error saving setting to localStorage', e);
-    }
-
+    persistServerConfigToStorage(targetHost, targetPort);
     return true;
   }, [host, port, serverConfig, setServerConfig, triggerNotification]);
 
@@ -310,7 +310,6 @@ export default function useServerSettings() {
     setIsSaving(true);
 
     let shouldClose = false;
-
     try {
       const ok = await saveVerifiedSettings();
       if (ok) {

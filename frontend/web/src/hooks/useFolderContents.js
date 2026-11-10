@@ -6,6 +6,9 @@ import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
 // Custom Hook quản lý nội dung thư mục (folders, pictures, videos) từ Coordinator
 // Tuyệt đối không lưu trữ bất kỳ Cache hay biến bộ nhớ dùng chung nào (No Cache)
 
+/**
+ * Chuẩn hóa định danh ổ đĩa
+ */
 function normalizeDriveId(drive) {
   if (!drive) return '';
   const s = String(drive).trim().toUpperCase();
@@ -15,8 +18,105 @@ function normalizeDriveId(drive) {
 }
 
 /**
+ * Kiểm tra xem sự kiện hệ thống tệp có khớp với ổ đĩa đang hoạt động hay không
+ */
+function isMatchingDriveEvent(eventDriveRaw, currentDriveRaw) {
+  const eventDrive = normalizeDriveId(eventDriveRaw);
+  const currentDrive = normalizeDriveId(currentDriveRaw);
+  return !eventDrive || eventDrive === currentDrive;
+}
+
+/**
+ * Điều phối phát sự kiện tiến trình sao chép ngầm toàn cục
+ * Tuân thủ Quy tắc 16 (Small Single-Purpose Dispatcher)
+ */
+function dispatchBatchProgressEvent(message) {
+  const job = message?.batchJob || message?.batch_job_progress;
+  if (!job) return;
+
+  window.dispatchEvent(
+    new CustomEvent('folder-copying-progress', {
+      detail: {
+        id: job.id,
+        name: job.target_name || job.source_name,
+        targetName: job.target_name,
+        sourceName: job.source_name,
+        itemType: job.item_type || 'folder',
+        destDrive: job.dest_drive,
+        destPath: job.dest_folder,
+        progress: typeof job.percent === 'number' ? job.percent : 0,
+        status: job.status,
+        totalBytes: job.total_bytes,
+        copiedBytes: job.copied_bytes,
+      },
+    })
+  );
+}
+
+/**
+ * Phân tích và điều phối tin nhắn Realtime WebSocket
+ * Tuân thủ Quy tắc 16
+ */
+function handleRealtimeEventMessage(eventData, currentDrive, onFsEvent) {
+  try {
+    const message = JSON.parse(eventData);
+    if (message?.type === 'filesystem_event') {
+      if (isMatchingDriveEvent(message?.event?.drive, currentDrive)) {
+        onFsEvent?.();
+      }
+    } else if (message?.type === 'batch_job_progress') {
+      dispatchBatchProgressEvent(message);
+    }
+  } catch {
+    // Bỏ qua lỗi JSON
+  }
+}
+
+/**
+ * Cập nhật dữ liệu thành công cho store
+ * Tuân thủ Quy tắc 16
+ */
+function applyFolderContentsSuccess({ requestKey, activeKeyRef, data, setStore }) {
+  if (activeKeyRef.current === requestKey) {
+    setStore({
+      key: requestKey,
+      data,
+      isLoading: false,
+      error: null,
+    });
+  }
+}
+
+/**
+ * Cập nhật trạng thái lỗi cho store và thông báo toast
+ * Tuân thủ Quy tắc 16
+ */
+function applyFolderContentsFailure({
+  requestKey,
+  activeKeyRef,
+  errMsg,
+  isBackground,
+  setStore,
+  triggerNotification,
+}) {
+  if (!isBackground && activeKeyRef.current === requestKey) {
+    setStore({
+      key: requestKey,
+      data: null,
+      isLoading: false,
+      error: errMsg,
+    });
+    triggerNotification?.({
+      type: 'error',
+      title: 'Folder Content Error',
+      message: errMsg,
+    });
+  }
+}
+
+/**
  * Custom Hook quản lý nội dung thư mục (folders, pictures, videos) từ Coordinator
- * Tuân thủ Quy tắc 8, 9, 10 của frontend/web/AGENTS.md
+ * Tuân thủ Quy tắc 8, 9, 10, 16 của frontend/web/AGENTS.md
  * @param {string} driveId - ID ổ đĩa (HDD, SSD, ...)
  * @param {string} currentPath - Đường dẫn tương đối của thư mục
  * @returns {{
@@ -57,7 +157,6 @@ export default function useFolderContents(driveId = 'SSD', currentPath = '') {
     activeKeyRef.current = activeKey;
   }, [activeKey]);
 
-  // Quản lý state gắn chặt theo activeKey duy nhất
   // Quản lý state gắn chặt theo activeKey duy nhất: tuyệt đối không lưu cache của bất kỳ thư mục cũ nào
   const [store, setStore] = useState({
     key: activeKey,
@@ -95,78 +194,72 @@ export default function useFolderContents(driveId = 'SSD', currentPath = '') {
 
   const wsRef = useRef(null);
 
-  // Hàm tải dữ liệu nội dung thư mục với try...catch...finally đầy đủ (Quy tắc 8 & 9)
-  const fetchContents = useCallback(async (targetDrive, targetPath, isBackground = false) => {
-    if (!hasServerConnection) return;
-    const { host, port } = resolveCoordinatorHostPort(serverConfig);
-    if (!host || !port) return;
+  // Hàm tải dữ liệu nội dung thư mục với try...catch...finally đầy đủ (Quy tắc 8 & 16)
+  const fetchContents = useCallback(
+    async (targetDrive, targetPath, isBackground = false) => {
+      if (!hasServerConnection) return;
+      const { host, port } = resolveCoordinatorHostPort(serverConfig);
+      if (!host || !port) return;
 
-    const requestKey = `${targetDrive}:${targetPath}`;
-    if (!isBackground) {
-      setStore((prev) =>
-        prev.key === requestKey
-          ? { ...prev, isLoading: true, error: null }
-          : { key: requestKey, data: null, isLoading: true, error: null }
-      );
-    }
+      const requestKey = `${targetDrive}:${targetPath}`;
+      if (!isBackground) {
+        setStore((prev) =>
+          prev.key === requestKey
+            ? { ...prev, isLoading: true, error: null }
+            : { key: requestKey, data: null, isLoading: true, error: null }
+        );
+      }
 
-    // Đảm bảo vòng loading hiển thị tối thiểu 200ms khi mở thư mục để không bị giật/chớp tắt nhanh (chỉ khi không phải chạy nền)
-    const minDelayPromise = isBackground ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, 200));
+      // Đảm bảo vòng loading hiển thị tối thiểu 200ms khi mở thư mục để không bị giật/chớp tắt nhanh (chỉ khi không phải chạy nền)
+      const minDelayPromise = isBackground
+        ? Promise.resolve()
+        : new Promise((resolve) => setTimeout(resolve, 200));
 
-    try {
-      const [res] = await Promise.all([
-        getFolderContentsApi(host, port, {
-          drive: targetDrive,
-          path: targetPath,
-        }),
-        minDelayPromise,
-      ]);
+      try {
+        const [res] = await Promise.all([
+          getFolderContentsApi(host, port, {
+            drive: targetDrive,
+            path: targetPath,
+          }),
+          minDelayPromise,
+        ]);
 
-      // Kiểm tra race condition: chỉ cập nhật nếu người dùng vẫn đang ở đúng thư mục đã gửi request
-      if (activeKeyRef.current === requestKey) {
         if (res.ok && res.data) {
-          setStore({
-            key: requestKey,
+          applyFolderContentsSuccess({
+            requestKey,
+            activeKeyRef,
             data: res.data,
-            isLoading: false,
-            error: null,
+            setStore,
           });
-        } else if (!isBackground) {
+        } else {
           const errMsg = res.error || `Cannot retrieve contents for ${targetDrive}/${targetPath}`;
-          setStore({
-            key: requestKey,
-            data: null,
-            isLoading: false,
-            error: errMsg,
-          });
-          triggerNotification({
-            type: 'error',
-            title: 'Folder Content Error',
-            message: errMsg,
+          applyFolderContentsFailure({
+            requestKey,
+            activeKeyRef,
+            errMsg,
+            isBackground,
+            setStore,
+            triggerNotification,
           });
         }
-      }
-    } catch (err) {
-      if (!isBackground && activeKeyRef.current === requestKey) {
+      } catch (err) {
         const errMsg = err.message || `An error occurred while loading contents for ${targetDrive}/${targetPath}`;
-        setStore({
-          key: requestKey,
-          data: null,
-          isLoading: false,
-          error: errMsg,
+        applyFolderContentsFailure({
+          requestKey,
+          activeKeyRef,
+          errMsg,
+          isBackground,
+          setStore,
+          triggerNotification,
         });
-        triggerNotification({
-          type: 'error',
-          title: 'Folder Content Error',
-          message: errMsg,
-        });
+      } finally {
+        if (!isBackground) {
+          reportTaskDone?.(targetDrive, 'contents');
+        }
       }
-    } finally {
-      if (!isBackground) {
-        reportTaskDone?.(targetDrive, 'contents');
-      }
-    }
-  }, [hasServerConnection, serverConfig, triggerNotification, reportTaskDone]);
+    },
+    [hasServerConnection, serverConfig, triggerNotification, reportTaskDone]
+  );
 
   // Luôn luôn gọi API tải nội dung thư mục mới nhất khi đổi ổ đĩa hoặc thư mục
   useEffect(() => {
@@ -205,40 +298,9 @@ export default function useFolderContents(driveId = 'SSD', currentPath = '') {
 
         ws.onmessage = (event) => {
           if (!isMounted) return;
-          try {
-            const message = JSON.parse(event.data);
-            if (message?.type === 'filesystem_event') {
-              const fsEvent = message?.event;
-              const eventDrive = normalizeDriveId(fsEvent?.drive);
-              const currentDrive = normalizeDriveId(normalizedDriveId);
-              if (!eventDrive || eventDrive === currentDrive) {
-                fetchContents(normalizedDriveId, cleanPath, true);
-              }
-            } else if (message?.type === 'batch_job_progress') {
-              const job = message?.batchJob || message?.batch_job_progress;
-              if (job) {
-                window.dispatchEvent(
-                  new CustomEvent('folder-copying-progress', {
-                    detail: {
-                      id: job.id,
-                      name: job.target_name || job.source_name,
-                      targetName: job.target_name,
-                      sourceName: job.source_name,
-                      itemType: job.item_type || 'folder',
-                      destDrive: job.dest_drive,
-                      destPath: job.dest_folder,
-                      progress: typeof job.percent === 'number' ? job.percent : 0,
-                      status: job.status,
-                      totalBytes: job.total_bytes,
-                      copiedBytes: job.copied_bytes,
-                    },
-                  })
-                );
-              }
-            }
-          } catch {
-            // Bỏ qua lỗi JSON
-          }
+          handleRealtimeEventMessage(event.data, normalizedDriveId, () => {
+            fetchContents(normalizedDriveId, cleanPath, true);
+          });
         };
 
         ws.onclose = () => {

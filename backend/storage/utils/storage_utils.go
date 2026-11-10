@@ -763,14 +763,23 @@ func RenameSubFolder(baseDir string, targetRelPath string, newName string) (*mod
 	}, nil
 }
 
-func DeleteSubFolder(baseDir string, targetRelPath string) error {
+// ---------------------------------------------------------------------------
+// Helpers: Safe Path Validation & Thumbnail Purging (Rule 16 Decomposition)
+// ---------------------------------------------------------------------------
+
+// ValidateSafePath kiểm tra tính hợp lệ và chống path traversal cho đường dẫn thao tác
+func ValidateSafePath(baseDir, targetRelPath string) (string, error) {
 	fullPath := filepath.Join(baseDir, targetRelPath)
 	rel, err := filepath.Rel(baseDir, fullPath)
 	if err != nil || strings.HasPrefix(rel, "..") || rel == "." || rel == "" {
-		LogError("[STORAGE SERVICE] Từ chối xóa thư mục gốc hoặc ngoài phạm vi: %s", fullPath)
-		return os.ErrPermission
+		LogError("[STORAGE SERVICE] Từ chối thao tác trên thư mục gốc hoặc ngoài phạm vi: %s", fullPath)
+		return "", os.ErrPermission
 	}
+	return fullPath, nil
+}
 
+// ValidateDirectoryTarget kiểm tra sự tồn tại và xác nhận đường dẫn mục tiêu là thư mục
+func ValidateDirectoryTarget(fullPath string) error {
 	fi, err := os.Stat(fullPath)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -783,6 +792,37 @@ func DeleteSubFolder(baseDir string, targetRelPath string) error {
 		LogError("[STORAGE SERVICE] Đường dẫn không phải là thư mục: %s", fullPath)
 		return os.ErrInvalid
 	}
+	return nil
+}
+
+// PurgeFolderThumbnailCache xóa toàn bộ các thư mục cache thumbnail liên quan đến thư mục
+func PurgeFolderThumbnailCache(baseDir, targetRelPath string) {
+	_ = os.RemoveAll(filepath.Join(baseDir, ".thumbnails", targetRelPath))
+	_ = os.RemoveAll(filepath.Join(baseDir, ".cache_thumbnail", targetRelPath))
+	_ = os.RemoveAll(filepath.Join(baseDir, ".thumbnail", targetRelPath))
+}
+
+// PurgeFileThumbnailCache xóa các file cache thumbnail riêng lẻ của tệp ảnh/video
+func PurgeFileThumbnailCache(baseDir, fullPath, targetRelPath string) {
+	_ = os.Remove(filepath.Join(baseDir, ".thumbnails", targetRelPath+".jpg"))
+	_ = os.Remove(filepath.Join(baseDir, ".cache_thumbnail", targetRelPath+".jpg"))
+	_ = os.Remove(filepath.Join(baseDir, ".thumbnail", targetRelPath+".jpg"))
+
+	dirPath := filepath.Dir(fullPath)
+	fileName := filepath.Base(fullPath)
+	_ = os.Remove(filepath.Join(dirPath, ".cache_thumbnail", fileName+".jpg"))
+	_ = os.Remove(filepath.Join(dirPath, ".thumbnail", fileName+".jpg"))
+	_ = os.Remove(filepath.Join(dirPath, ".thumbnails", fileName+".jpg"))
+}
+
+func DeleteSubFolder(baseDir string, targetRelPath string) error {
+	fullPath, err := ValidateSafePath(baseDir, targetRelPath)
+	if err != nil {
+		return err
+	}
+	if err := ValidateDirectoryTarget(fullPath); err != nil {
+		return err
+	}
 
 	LogInfo("[STORAGE SERVICE] Đang xóa thư mục: %s (Đường dẫn tuyệt đối: %s)", targetRelPath, fullPath)
 	if err := os.RemoveAll(fullPath); err != nil {
@@ -792,22 +832,16 @@ func DeleteSubFolder(baseDir string, targetRelPath string) error {
 
 	drive := configs.FindDriveForPath(baseDir)
 	_ = metadata.DeleteFolderMetadata(drive.ID, targetRelPath)
-
-	// Also delete any associated thumbnail cache folders
-	_ = os.RemoveAll(filepath.Join(baseDir, ".thumbnails", targetRelPath))
-	_ = os.RemoveAll(filepath.Join(baseDir, ".cache_thumbnail", targetRelPath))
-	_ = os.RemoveAll(filepath.Join(baseDir, ".thumbnail", targetRelPath))
+	PurgeFolderThumbnailCache(baseDir, targetRelPath)
 
 	LogInfo("[STORAGE SERVICE] Đã xóa thư mục thành công: %s", targetRelPath)
 	return nil
 }
 
 func DeleteFile(baseDir string, targetRelPath string) error {
-	fullPath := filepath.Join(baseDir, targetRelPath)
-	rel, err := filepath.Rel(baseDir, fullPath)
-	if err != nil || strings.HasPrefix(rel, "..") || rel == "." || rel == "" {
-		LogError("[STORAGE SERVICE] Từ chối xóa tệp ngoài phạm vi: %s", fullPath)
-		return os.ErrPermission
+	fullPath, err := ValidateSafePath(baseDir, targetRelPath)
+	if err != nil {
+		return err
 	}
 
 	LogInfo("[STORAGE SERVICE] Đang xóa tệp: %s (Đường dẫn tuyệt đối: %s)", targetRelPath, fullPath)
@@ -819,23 +853,12 @@ func DeleteFile(baseDir string, targetRelPath string) error {
 	drive := configs.FindDriveForPath(baseDir)
 	_ = metadata.DeleteItemMetadata(drive.ID, targetRelPath)
 
-	// Invalidate parent folder preview cache so deleted image won't linger in folder icon
 	parentFolder := filepath.ToSlash(filepath.Dir(targetRelPath))
 	if parentFolder == "." {
 		parentFolder = ""
 	}
 	_ = metadata.InvalidateFolderMeta(drive.ID, parentFolder)
-
-	// Also delete cached thumbnails from all possible thumbnail cache locations
-	_ = os.Remove(filepath.Join(baseDir, ".thumbnails", targetRelPath+".jpg"))
-	_ = os.Remove(filepath.Join(baseDir, ".cache_thumbnail", targetRelPath+".jpg"))
-	_ = os.Remove(filepath.Join(baseDir, ".thumbnail", targetRelPath+".jpg"))
-
-	dirPath := filepath.Dir(fullPath)
-	fileName := filepath.Base(fullPath)
-	_ = os.Remove(filepath.Join(dirPath, ".cache_thumbnail", fileName+".jpg"))
-	_ = os.Remove(filepath.Join(dirPath, ".thumbnail", fileName+".jpg"))
-	_ = os.Remove(filepath.Join(dirPath, ".thumbnails", fileName+".jpg"))
+	PurgeFileThumbnailCache(baseDir, fullPath, targetRelPath)
 
 	LogInfo("[STORAGE SERVICE] Đã xóa tệp thành công: %s", targetRelPath)
 	return nil

@@ -3,8 +3,94 @@ import useLayout from './useLayout';
 import usePasteItem from './usePasteItem';
 
 /**
+ * Tính toán tọa độ menu giới hạn trong viewport
+ * Tuân thủ Quy tắc 16
+ */
+function calculateBoundedMenuPosition({ clientX, clientY, windowWidth, windowHeight }) {
+  const menuWidth = 240;
+  const approxHeight = 280;
+  const x = Math.min(clientX, windowWidth - menuWidth - 12);
+  const y = Math.min(clientY, windowHeight - approxHeight - 12);
+
+  return {
+    x: Math.max(12, x),
+    y: Math.max(12, y),
+  };
+}
+
+/**
+ * Điều phối các hành động từ Context Menu
+ * Tuân thủ Quy tắc 8 (try...catch...finally) và Quy tắc 16 (Function Decomposition & Extensibility)
+ */
+async function dispatchContextMenuAction({
+  actionKey,
+  folder,
+  selectedItems,
+  cutItem,
+  copyItem,
+  copyItems,
+  copyFolders,
+  copyToClipboard,
+  canPaste,
+  isPasting,
+  handlePaste,
+  openRenameFolder,
+  openGetInfo,
+  openDeleteFolder,
+}) {
+  if (!folder) return;
+
+  switch (actionKey) {
+    case 'cut':
+      cutItem?.(folder);
+      break;
+
+    case 'copy':
+      if (selectedItems.length > 1) {
+        const doCopy = copyItems || copyFolders;
+        doCopy?.(selectedItems);
+      } else if (copyItem) {
+        copyItem(folder);
+      } else if (copyToClipboard) {
+        copyToClipboard(folder);
+      }
+      break;
+
+    case 'paste':
+      if (!canPaste || isPasting) return;
+      try {
+        const targetDrive = folder.drive || 'HDD';
+        const targetPath = folder.path || '';
+        await handlePaste(targetDrive, targetPath);
+      } catch {
+        // Lỗi đã được xử lý an toàn và thông báo trong usePasteItem
+      } finally {
+        // Hoàn tất chu kỳ gọi paste từ Context Menu
+      }
+      break;
+
+    case 'rename':
+      if (!folder.type || folder.type === 'folder') {
+        openRenameFolder?.(folder);
+      }
+      break;
+
+    case 'info':
+      openGetInfo?.(folder);
+      break;
+
+    case 'delete':
+      openDeleteFolder?.(folder);
+      break;
+
+    default:
+      break;
+  }
+}
+
+/**
  * Custom Hook quản lý trạng thái, tọa độ hiển thị và sự kiện của FolderContextMenu
- * Tuân thủ Quy tắc 8, 9, 10, 14 và 15 của frontend/web/AGENTS.md
+ * Tuân thủ Quy tắc 8, 9, 10, 14, 15 và 16 của frontend/web/AGENTS.md
  */
 export default function useFolderContextMenu() {
   const { openRenameFolder, openGetInfo, openDeleteFolder, copyItem, copyItems, cutItem, copyToClipboard, copyFolders } = useLayout();
@@ -26,17 +112,14 @@ export default function useFolderContextMenu() {
   useEffect(() => {
     const handleOpen = (e) => {
       const { clientX, clientY, target, selectedItems: items } = e.detail || {};
-      const menuWidth = 240;
-      const approxHeight = 280;
-
-      // Giới hạn trong khung nhìn (Viewport bounding)
-      const x = Math.min(clientX, window.innerWidth - menuWidth - 12);
-      const y = Math.min(clientY, window.innerHeight - approxHeight - 12);
-
-      setMenuPos({
-        x: Math.max(12, x),
-        y: Math.max(12, y),
+      const boundedPos = calculateBoundedMenuPosition({
+        clientX,
+        clientY,
+        windowWidth: window.innerWidth,
+        windowHeight: window.innerHeight,
       });
+
+      setMenuPos(boundedPos);
       setTargetFolder(target || null);
       setSelectedItems(items || (target ? [target] : []));
       setIsOpen(true);
@@ -99,44 +182,24 @@ export default function useFolderContextMenu() {
   const handleAction = useCallback(
     async (actionKey, folder) => {
       handleClose();
-      if (actionKey === 'cut' && folder) {
-        if (cutItem) {
-          cutItem(folder);
-        }
-      } else if (actionKey === 'copy' && folder) {
-        if (selectedItems.length > 1) {
-          const doCopy = copyItems || copyFolders;
-          if (doCopy) {
-            doCopy(selectedItems);
-          }
-        } else if (copyItem) {
-          copyItem(folder);
-        } else if (copyToClipboard) {
-          copyToClipboard(folder);
-        }
-      } else if (actionKey === 'paste' && folder) {
-        if (!canPaste || isPasting) return;
-        const targetDrive = folder.drive || 'HDD';
-        const targetPath = folder.path || '';
-        try {
-          await handlePaste(targetDrive, targetPath);
-        } catch {
-          // Lỗi đã được xử lý an toàn và thông báo trong usePasteItem
-        } finally {
-          // Hoàn tất chu kỳ gọi paste từ Context Menu
-        }
-      } else if (actionKey === 'rename' && folder) {
-        const isFolder = !folder.type || folder.type === 'folder';
-        if (isFolder) {
-          openRenameFolder(folder);
-        }
-      } else if (actionKey === 'info' && folder) {
-        openGetInfo(folder);
-      } else if (actionKey === 'delete' && folder) {
-        openDeleteFolder(folder);
-      }
+      await dispatchContextMenuAction({
+        actionKey,
+        folder,
+        selectedItems,
+        cutItem,
+        copyItem,
+        copyItems,
+        copyFolders,
+        copyToClipboard,
+        canPaste,
+        isPasting,
+        handlePaste,
+        openRenameFolder,
+        openGetInfo,
+        openDeleteFolder,
+      });
     },
-    [handleClose, cutItem, copyItem, copyItems, copyFolders, copyToClipboard, selectedItems, openRenameFolder, openGetInfo, openDeleteFolder, canPaste, isPasting, handlePaste]
+    [handleClose, selectedItems, cutItem, copyItem, copyItems, copyFolders, copyToClipboard, canPaste, isPasting, handlePaste, openRenameFolder, openGetInfo, openDeleteFolder]
   );
 
   return {

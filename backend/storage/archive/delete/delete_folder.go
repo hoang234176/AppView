@@ -23,6 +23,21 @@ type FolderDeleteOutput struct {
 	Deleted bool   `json:"deleted"`
 }
 
+func publishFolderDeletedEvent(drive, targetRelPath string) {
+	parentDir := filepath.ToSlash(filepath.Dir(targetRelPath))
+	if parentDir == "." || parentDir == "/" {
+		parentDir = ""
+	}
+
+	_ = events.Publish(events.FilesystemEvent{
+		Type:       "folder_deleted",
+		Drive:      drive,
+		Path:       targetRelPath,
+		OldPath:    targetRelPath,
+		ParentPath: parentDir,
+	})
+}
+
 // ExecuteDeleteFolder thực hiện xóa thư mục con, xóa metadata và dọn dẹp cache thumbnail
 func ExecuteDeleteFolder(params FolderDeleteParams) (*FolderDeleteOutput, error) {
 	targetRelPath := filepath.ToSlash(filepath.Clean(strings.TrimSpace(params.Path)))
@@ -41,21 +56,7 @@ func ExecuteDeleteFolder(params FolderDeleteParams) (*FolderDeleteOutput, error)
 		return nil, err
 	}
 
-	folderParent := func(p string) string {
-		dir := filepath.ToSlash(filepath.Dir(p))
-		if dir == "." || dir == "/" {
-			return ""
-		}
-		return dir
-	}
-
-	_ = events.Publish(events.FilesystemEvent{
-		Type:       "folder_deleted",
-		Drive:      targetDrive,
-		Path:       targetRelPath,
-		OldPath:    targetRelPath,
-		ParentPath: folderParent(targetRelPath),
-	})
+	publishFolderDeletedEvent(targetDrive, targetRelPath)
 
 	return &FolderDeleteOutput{
 		Drive:   targetDrive,

@@ -21,7 +21,128 @@ let hasCheckedSessionCookies = false;
 let sessionCookiesData = null;
 
 /**
+ * Kiểm tra tính hợp lệ sơ bộ của chuỗi Cookie nháp dán vào drawer
+ * Tuân thủ Quy tắc 16 (Validation Helper)
+ */
+function validateCookieDraftInput(rawInput, platformName) {
+  if (!rawInput) {
+    return {
+      valid: false,
+      errorNotification: {
+        type: 'error',
+        title: 'Empty Input',
+        message: 'Please paste cookies first before checking.',
+      },
+    };
+  }
+
+  const localResult = parseNetscapeCookies(rawInput);
+  if (localResult.status === 'invalid') {
+    return {
+      valid: false,
+      errorNotification: {
+        type: 'error',
+        title: 'Invalid Format',
+        message: 'Invalid cookie format! Please paste Netscape HTTP Cookie format (# Netscape HTTP Cookie File).',
+      },
+    };
+  }
+
+  if (localResult.status === 'expired') {
+    return {
+      valid: false,
+      errorNotification: {
+        type: 'warning',
+        title: 'Cookies Expired',
+        message: `Cookies for ${platformName} are expired.`,
+      },
+    };
+  }
+
+  return { valid: true, status: localResult.status };
+}
+
+/**
+ * Điều phối gọi API xác thực Cookie tới Coordinator
+ * Tuân thủ Quy tắc 8 (try...catch...finally) và Quy tắc 16
+ */
+async function executeRemoteCookieVerification({ host, port, platformId, rawInput, platformName }) {
+  try {
+    const res = await verifyCookiesApi(host, port, platformId, rawInput, DEFAULT_VERIFY_TIMEOUT_MS);
+    if (res.ok && res.valid) {
+      return {
+        ok: true,
+        notification: {
+          type: 'success',
+          title: 'Cookies Valid',
+          message: res.message || `Cookies for ${platformName} verified active! Click Save to apply.`,
+        },
+      };
+    }
+    return {
+      ok: false,
+      notification: {
+        type: 'warning',
+        title: 'Verification Failed',
+        message: res.message || res.error || `Cookies for ${platformName} are invalid or expired.`,
+      },
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      notification: {
+        type: 'error',
+        title: 'Check Failed',
+        message: err.message || `Connection error while checking ${platformName}.`,
+      },
+    };
+  } finally {
+    // Hoàn tất chu kỳ xác thực cookie từ xa
+  }
+}
+
+/**
+ * Điều phối lưu trữ Cookie vào Coordinator và Storage Worker
+ * Tuân thủ Quy tắc 8 (try...catch...finally) và Quy tắc 16
+ */
+async function executeRemoteCookieSave({ host, port, platformId, rawInput, platformName }) {
+  try {
+    const res = await saveCookiesApi(host, port, platformId, rawInput);
+    if (!res.ok) {
+      return {
+        ok: false,
+        notification: {
+          type: 'error',
+          title: 'Save Failed',
+          message: res.error || `Failed to save cookies for ${platformName}.`,
+        },
+      };
+    }
+    return {
+      ok: true,
+      notification: {
+        type: 'success',
+        title: 'Cookies Saved',
+        message: `Cookies for ${platformName} saved successfully.`,
+      },
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      notification: {
+        type: 'error',
+        title: 'Save Failed',
+        message: err.message || `Error saving cookies for ${platformName}.`,
+      },
+    };
+  } finally {
+    // Hoàn tất chu kỳ lưu cookie từ xa
+  }
+}
+
+/**
  * Custom Hook quản lý dữ liệu và tương tác Cookie của các mạng xã hội
+ * Tuân thủ Quy tắc 8, 9, 10, 14, 15 và 16 của frontend/web/AGENTS.md
  */
 export default function useSocialCookies() {
   const { triggerNotification, serverConfig, hasServerConnection } = useLayout();
@@ -196,7 +317,7 @@ export default function useSocialCookies() {
   const handleToggleDrawer = useCallback((platformId) => {
     setEditingPlatformId((prev) => {
       if (prev === platformId) {
-        return null; // Đóng lại
+        return null;
       }
       setDraftCookies((d) => ({
         ...d,
@@ -252,54 +373,18 @@ export default function useSocialCookies() {
       const platform = SOCIAL_PLATFORMS.find((p) => p.id === platformId);
       const platformName = platform?.name || platformId;
 
-      if (!rawInput) {
+      const validation = validateCookieDraftInput(rawInput, platformName);
+      if (!validation.valid) {
         setDraftErrors((prev) => ({ ...prev, [platformId]: true }));
         setReadyToSaveState((prev) => ({ ...prev, [platformId]: false }));
-        triggerNotification({
-          type: 'error',
-          title: 'Empty Input',
-          message: 'Please paste cookies first before checking.',
-        });
-        return;
-      }
-
-      // 1. Kiểm tra nhanh định dạng Netscape cục bộ
-      const localResult = parseNetscapeCookies(rawInput);
-      if (localResult.status === 'invalid') {
-        setDraftErrors((prev) => ({ ...prev, [platformId]: true }));
-        setReadyToSaveState((prev) => ({
-          ...prev,
-          [platformId]: false,
-        }));
-        triggerNotification({
-          type: 'error',
-          title: 'Invalid Format',
-          message: 'Invalid cookie format! Please paste Netscape HTTP Cookie format (# Netscape HTTP Cookie File).',
-        });
-        return;
-      }
-
-      if (localResult.status === 'expired') {
-        setDraftErrors((prev) => ({ ...prev, [platformId]: true }));
-        setReadyToSaveState((prev) => ({
-          ...prev,
-          [platformId]: false,
-        }));
-        triggerNotification({
-          type: 'warning',
-          title: 'Cookies Expired',
-          message: `Cookies for ${platformName} are expired.`,
-        });
+        triggerNotification(validation.errorNotification);
         return;
       }
 
       const { host, port } = getCoordinatorHostPort();
       if (!host || !port) {
         setDraftErrors((prev) => ({ ...prev, [platformId]: false }));
-        setReadyToSaveState((prev) => ({
-          ...prev,
-          [platformId]: true,
-        }));
+        setReadyToSaveState((prev) => ({ ...prev, [platformId]: true }));
         triggerNotification({
           type: 'success',
           title: 'Cookies Valid',
@@ -308,44 +393,19 @@ export default function useSocialCookies() {
         return;
       }
 
-      // 2. Gửi chuỗi cookies sang Coordinator để kiểm tra trực tiếp (timeout 65s)
       setCheckingDraftPlatformId(platformId);
       try {
-        const res = await verifyCookiesApi(host, port, platformId, rawInput, DEFAULT_VERIFY_TIMEOUT_MS);
-        if (res.ok && res.valid) {
-          setDraftErrors((prev) => ({ ...prev, [platformId]: false }));
-          setReadyToSaveState((prev) => ({
-            ...prev,
-            [platformId]: true,
-          }));
-          triggerNotification({
-            type: 'success',
-            title: 'Cookies Valid',
-            message: res.message || `Cookies for ${platformName} verified active! Click Save to apply.`,
-          });
-        } else {
-          setDraftErrors((prev) => ({ ...prev, [platformId]: true }));
-          setReadyToSaveState((prev) => ({
-            ...prev,
-            [platformId]: false,
-          }));
-          triggerNotification({
-            type: 'warning',
-            title: 'Verification Failed',
-            message: res.message || res.error || `Cookies for ${platformName} are invalid or expired.`,
-          });
-        }
-      } catch (err) {
-        setDraftErrors((prev) => ({ ...prev, [platformId]: true }));
-        setReadyToSaveState((prev) => ({
-          ...prev,
-          [platformId]: false,
-        }));
-        triggerNotification({
-          type: 'error',
-          title: 'Check Failed',
-          message: err.message || `Connection error while checking ${platformName}.`,
+        const verifyRes = await executeRemoteCookieVerification({
+          host,
+          port,
+          platformId,
+          rawInput,
+          platformName,
         });
+
+        setDraftErrors((prev) => ({ ...prev, [platformId]: !verifyRes.ok }));
+        setReadyToSaveState((prev) => ({ ...prev, [platformId]: verifyRes.ok }));
+        triggerNotification(verifyRes.notification);
       } finally {
         setCheckingDraftPlatformId(null);
       }
@@ -363,18 +423,11 @@ export default function useSocialCookies() {
 
       if (!rawInput) return;
 
-      const result = parseNetscapeCookies(rawInput);
-      if (result.status === 'invalid') {
+      const validation = validateCookieDraftInput(rawInput, platformName);
+      if (!validation.valid) {
         setDraftErrors((prev) => ({ ...prev, [platformId]: true }));
-        triggerNotification({
-          type: 'error',
-          title: 'Invalid Format',
-          message: 'Invalid cookie format! Please paste Netscape HTTP Cookie format (# Netscape HTTP Cookie File).',
-        });
-        setReadyToSaveState((prev) => ({
-          ...prev,
-          [platformId]: false,
-        }));
+        setReadyToSaveState((prev) => ({ ...prev, [platformId]: false }));
+        triggerNotification(validation.errorNotification);
         return;
       }
 
@@ -389,75 +442,44 @@ export default function useSocialCookies() {
       }
 
       setSavingPlatformId(platformId);
-
       try {
-        const res = await saveCookiesApi(host, port, platformId, rawInput);
-        if (!res.ok) {
+        const saveRes = await executeRemoteCookieSave({
+          host,
+          port,
+          platformId,
+          rawInput,
+          platformName,
+        });
+
+        if (!saveRes.ok) {
           setDraftErrors((prev) => ({ ...prev, [platformId]: true }));
-          triggerNotification({
-            type: 'error',
-            title: 'Save Failed',
-            message: res.error || `Failed to save cookies for ${platformName}.`,
-          });
+          triggerNotification(saveRes.notification);
           return;
         }
 
         setCookiesData((prev) => ({
           ...prev,
-          [platformId]: { raw: rawInput, status: result.status },
+          [platformId]: { raw: rawInput, status: validation.status },
         }));
-
         setDraftCookies((prev) => ({
           ...prev,
           [platformId]: '',
         }));
-
         setReadyToSaveState((prev) => ({
           ...prev,
           [platformId]: false,
         }));
-
         setDraftErrors((prev) => ({
           ...prev,
           [platformId]: false,
         }));
-
-        triggerNotification({
-          type: 'success',
-          title: 'Cookies Saved',
-          message: `Cookies for ${platformName} saved successfully.`,
-        });
-
+        triggerNotification(saveRes.notification);
         setEditingPlatformId(null);
-      } catch (err) {
-        setDraftErrors((prev) => ({ ...prev, [platformId]: true }));
-        triggerNotification({
-          type: 'error',
-          title: 'Save Failed',
-          message: err.message || `Error saving cookies for ${platformName}.`,
-        });
       } finally {
         setSavingPlatformId(null);
       }
     },
-    [draftCookies, getCoordinatorHostPort, setCookiesData, triggerNotification, savingPlatformId]
-  );
-
-  const handleClear = useCallback((platformId) => {
-    setDraftCookies((prev) => ({ ...prev, [platformId]: '' }));
-    setReadyToSaveState((prev) => ({ ...prev, [platformId]: false }));
-    setDraftErrors((prev) => ({ ...prev, [platformId]: false }));
-    setCookiesData((prev) => ({
-      ...prev,
-      [platformId]: { raw: '', status: 'empty' },
-    }));
-  }, [setCookiesData]);
-
-  const handleUpdate = useCallback(
-    (platformId) => {
-      updatePlatformCookie(platformId, true);
-    },
-    [updatePlatformCookie]
+    [draftCookies, getCoordinatorHostPort, savingPlatformId, setCookiesData, triggerNotification]
   );
 
   return {
@@ -467,16 +489,13 @@ export default function useSocialCookies() {
     readyToSaveState,
     checkingDraftPlatformId,
     savingPlatformId,
-    isSaving: Boolean(savingPlatformId),
     isInitialChecking,
     draftErrors,
     handleToggleDrawer,
     handleDraftChange,
     handleCancel,
-    handleSave,
-    handleClear,
-    handleUpdate,
-    handleCheck: handleUpdate,
     handleDrawerCheck,
+    handleSave,
+    updatePlatformCookie,
   };
 }

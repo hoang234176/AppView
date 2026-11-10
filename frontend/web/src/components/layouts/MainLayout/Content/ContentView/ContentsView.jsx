@@ -14,11 +14,257 @@ import { isSelectAllShortcut, isCopyShortcut, isPasteShortcut, isCutShortcut, sh
 import { pasteMultipleFolders } from '../../../../../utils/shortcuts/folderShortcuts';
 import './ContentsView.css';
 
+/**
+ * Chuẩn hóa tên định danh ổ đĩa
+ */
+function normalizeDriveName(drive) {
+  if (!drive) return 'SSD';
+  const s = String(drive).trim().toUpperCase();
+  if (s === 'DRIVE-1') return 'HDD';
+  if (s === 'DRIVE-2') return 'SSD';
+  return s;
+}
+
+/**
+ * Làm sạch đường dẫn tương đối
+ */
+function cleanFolderPath(path) {
+  return String(path || '').trim().replace(/^\/+|\/+$/g, '');
+}
+
+/**
+ * Lọc và định dạng các tác vụ đang sao chép ngầm vào đúng thư mục hiện tại
+ * Tuân thủ Quy tắc 16 (Function Decomposition & Extensibility)
+ */
+function resolveSessionCopyingItems({ activeCopyingJobs, activeDrive, currentPath, folderSizes }) {
+  const cleanCurrent = cleanFolderPath(currentPath);
+  const normActiveDrive = normalizeDriveName(activeDrive);
+
+  return (activeCopyingJobs || [])
+    .filter((job) => {
+      const normJobDrive = normalizeDriveName(job.destDrive);
+      const cleanJobDest = cleanFolderPath(job.destPath);
+      return normJobDrive === normActiveDrive && cleanJobDest === cleanCurrent;
+    })
+    .map((job) => {
+      const finalName = job.name;
+      const targetRelPath = cleanCurrent ? `${cleanCurrent}/${finalName}` : finalName;
+      const sizeVal = typeof job.totalBytes === 'number' && job.totalBytes > 0
+        ? job.totalBytes
+        : (folderSizes[`${normActiveDrive}:${targetRelPath}`] ?? 0);
+
+      return {
+        ...job,
+        name: finalName,
+        path: targetRelPath,
+        itemKey: job.key,
+        id: job.key,
+        drive: normActiveDrive,
+        isCopying: true,
+        copyProgress: typeof job.copyProgress === 'number' ? job.copyProgress : 0,
+        size: sizeVal,
+        mod_time: job.mod_time || new Date().toISOString(),
+      };
+    });
+}
+
+/**
+ * Định dạng đối tượng thư mục từ backend
+ */
+function formatRawFolderItem(f, activeDrive, folderSizes) {
+  return {
+    ...f,
+    type: 'folder',
+    itemKey: `folder-${f.id || f.path || f.name}`,
+    drive: activeDrive,
+    size: folderSizes[`${activeDrive}:${f.path}`] ?? f.size ?? 0,
+  };
+}
+
+/**
+ * Định dạng đối tượng hình ảnh hoặc video từ backend
+ */
+function formatRawMediaItem(item, type, activeDrive) {
+  return {
+    ...item,
+    type,
+    itemKey: `${type}-${item.id || item.path || item.name}`,
+    drive: activeDrive,
+  };
+}
+
+/**
+ * Hàm so sánh đa tiêu chí theo chuẩn Finder (Sắp xếp theo date, size, hoặc tên chữ số tự nhiên)
+ */
+function compareFinderItems(a, b, sortBy) {
+  if (sortBy === 'date_modified') {
+    const timeA = a.mod_time ? new Date(a.mod_time).getTime() : 0;
+    const timeB = b.mod_time ? new Date(b.mod_time).getTime() : 0;
+    if (timeB !== timeA) {
+      return timeB - timeA;
+    }
+  } else if (sortBy === 'size') {
+    const sizeA = a.size || 0;
+    const sizeB = b.size || 0;
+    if (sizeB !== sizeA) {
+      return sizeB - sizeA;
+    }
+  }
+  return (a.name || '').localeCompare(b.name || '', undefined, { numeric: true, sensitivity: 'base' });
+}
+
+/**
+ * Tổng hợp toàn bộ Thư mục, Ảnh, Video chuẩn Finder: Thư mục lên trước, tệp phía sau
+ * Tuân thủ Quy tắc 16 (Function Decomposition & Extensibility)
+ */
+function assembleFinderItems({
+  rawFolders,
+  pictures,
+  videos,
+  sessionCreatedFolders,
+  sessionCopyingItems,
+  sortBy,
+  activeDrive,
+  folderSizes,
+}) {
+  const sessionKeys = new Set(sessionCreatedFolders.map((sf) => sf.itemKey));
+  const copyingNames = new Set(sessionCopyingItems.map((ci) => ci.name));
+
+  const folderItems = (Array.isArray(rawFolders) ? rawFolders : [])
+    .filter((f) => !sessionKeys.has(`folder-${f.id || f.path || f.name}`) && !copyingNames.has(f.name))
+    .map((f) => formatRawFolderItem(f, activeDrive, folderSizes));
+
+  const picItems = (pictures || [])
+    .filter((p) => !copyingNames.has(p.name))
+    .map((p) => formatRawMediaItem(p, 'picture', activeDrive));
+
+  const vidItems = (videos || [])
+    .filter((v) => !copyingNames.has(v.name))
+    .map((v) => formatRawMediaItem(v, 'video', activeDrive));
+
+  const copyingFolders = sessionCopyingItems.filter((item) => !item.type || item.type === 'folder');
+  const copyingFiles = sessionCopyingItems.filter((item) => item.type && item.type !== 'folder');
+
+  const comparator = (a, b) => compareFinderItems(a, b, sortBy);
+
+  const sortedFolders = [...folderItems, ...sessionCreatedFolders, ...copyingFolders].sort(comparator);
+  const sortedFiles = [...picItems, ...vidItems, ...copyingFiles].sort(comparator);
+
+  return [...sortedFolders, ...sortedFiles];
+}
+
+/**
+ * Điều phối xử lý phím tắt cho Finder View
+ * Tuân thủ Quy tắc 8 (try...catch...finally) và Quy tắc 16
+ */
+function dispatchFinderShortcuts({
+  e,
+  displayItems,
+  selectedKeys,
+  setSelectedKeys,
+  copyItem,
+  copyItems,
+  cutItem,
+  copyFolders,
+  copiedItems,
+  isPasting,
+  handlePaste,
+  activeDrive,
+  currentPath,
+}) {
+  try {
+    if (shouldBypassShortcut(e)) return;
+
+    if (isSelectAllShortcut(e)) {
+      e.preventDefault();
+      selectAllItems(displayItems, setSelectedKeys);
+      return;
+    }
+
+    if (isCopyShortcut(e)) {
+      if (selectedKeys.size > 0) {
+        e.preventDefault();
+        const selectedItems = displayItems.filter((i) => selectedKeys.has(i.itemKey));
+        if (selectedItems.length > 1) {
+          const doCopy = copyItems || copyFolders;
+          copyMultipleItems({ items: selectedItems, copyItems: doCopy });
+        } else {
+          copySingleItem({ selectedKeys, displayItems, copyItem });
+        }
+      }
+      return;
+    }
+
+    if (isCutShortcut(e)) {
+      if (selectedKeys.size > 0) {
+        e.preventDefault();
+        cutSingleItem({ selectedKeys, displayItems, cutItem });
+      }
+      return;
+    }
+
+    if (isPasteShortcut(e)) {
+      if (!isPasting) {
+        e.preventDefault();
+        if (Array.isArray(copiedItems) && copiedItems.length > 1) {
+          pasteMultipleFolders({ handlePaste, activeDrive, currentPath });
+        } else {
+          pasteSingleItem({ handlePaste, activeDrive, currentPath });
+        }
+      }
+    }
+  } catch (err) {
+    console.error('[ContentsView] Error handling shortcut:', err);
+  } finally {
+    // Hoàn tất chu kỳ dispatch phím tắt
+  }
+}
+
+/**
+ * Điều phối mở Context Menu cho item được nhấp chuột phải
+ * Tuân thủ Quy tắc 16 (Small Single-Purpose Dispatcher)
+ */
+function dispatchItemContextMenu({ e, item, selectedKeys, setSelectedKeys, displayItems }) {
+  e.preventDefault();
+  e.stopPropagation();
+
+  let targetKeys = selectedKeys;
+  if (!selectedKeys.has(item.itemKey)) {
+    targetKeys = new Set([item.itemKey]);
+    setSelectedKeys(targetKeys);
+  }
+
+  const selectedItems = displayItems.filter((i) => targetKeys.has(i.itemKey));
+
+  window.dispatchEvent(new CustomEvent('close-more-menu'));
+  window.dispatchEvent(
+    new CustomEvent('open-folder-context-menu', {
+      detail: {
+        clientX: e.clientX,
+        clientY: e.clientY,
+        target: item,
+        selectedItems: selectedItems.length > 0 ? selectedItems : [item],
+      },
+    })
+  );
+}
+
 function ContentsView() {
   const { driveId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { searchQuery, clearSearchQuery, sortBy = 'name', activeCopyingJobs = [], isResizing = false, copyItem, copyItems, cutItem, copyFolders, copiedItems = [] } = useLayout();
+  const {
+    searchQuery,
+    clearSearchQuery,
+    sortBy = 'name',
+    activeCopyingJobs = [],
+    isResizing = false,
+    copyItem,
+    copyItems,
+    cutItem,
+    copyFolders,
+    copiedItems = [],
+  } = useLayout();
   const { isPasting, handlePaste } = usePasteItem();
   const containerRef = useRef(null);
 
@@ -62,8 +308,8 @@ function ContentsView() {
   useEffect(() => {
     const handleFolderCreated = (e) => {
       const { folder, drive, path } = e.detail || {};
-      const cleanEventPath = String(path || '').trim().replace(/^\/+|\/+$/g, '');
-      const cleanCurrentPath = String(currentPath || '').trim().replace(/^\/+|\/+$/g, '');
+      const cleanEventPath = cleanFolderPath(path);
+      const cleanCurrentPath = cleanFolderPath(currentPath);
 
       if (drive === activeDrive && cleanEventPath === cleanCurrentPath && folder) {
         setSessionCreatedFolders((prev) => {
@@ -119,91 +365,26 @@ function ContentsView() {
 
   // Đồng bộ các mục đang sao chép vào đúng thư mục hiện tại từ trạng thái Context toàn cục
   const sessionCopyingItems = useMemo(() => {
-    const cleanCurrent = String(currentPath || '').trim().replace(/^\/+|\/+$/g, '');
-    const normActiveDrive = activeDrive === 'drive-1' ? 'HDD' : (activeDrive === 'drive-2' ? 'SSD' : String(activeDrive || 'HDD').toUpperCase());
-
-    return (activeCopyingJobs || [])
-      .filter((job) => {
-        const normJobDrive = job.destDrive === 'drive-1' ? 'HDD' : (job.destDrive === 'drive-2' ? 'SSD' : String(job.destDrive || 'HDD').toUpperCase());
-        const cleanJobDest = String(job.destPath || '').trim().replace(/^\/+|\/+$/g, '');
-        return normJobDrive === normActiveDrive && cleanJobDest === cleanCurrent;
-      })
-      .map((job) => {
-        const finalName = job.name;
-        const targetRelPath = cleanCurrent ? `${cleanCurrent}/${finalName}` : finalName;
-        return {
-          ...job,
-          name: finalName,
-          path: targetRelPath,
-          itemKey: job.key,
-          id: job.key,
-          drive: normActiveDrive,
-          isCopying: true,
-          copyProgress: typeof job.copyProgress === 'number' ? job.copyProgress : 0,
-          size: typeof job.totalBytes === 'number' && job.totalBytes > 0 ? job.totalBytes : (folderSizes[`${normActiveDrive}:${targetRelPath}`] ?? 0),
-          mod_time: job.mod_time || new Date().toISOString(),
-        };
-      });
+    return resolveSessionCopyingItems({
+      activeCopyingJobs,
+      activeDrive,
+      currentPath,
+      folderSizes,
+    });
   }, [activeCopyingJobs, activeDrive, currentPath, folderSizes]);
 
   // Gộp chung Thư mục, Ảnh, Video vào một khối duy nhất chuẩn Finder
   const allItems = useMemo(() => {
-    // Tập hợp key của các thư mục vừa tạo trong phiên để tránh lặp khi API/WebSocket cập nhật ngầm
-    const sessionKeys = new Set(sessionCreatedFolders.map((sf) => sf.itemKey));
-    // Tập hợp tên của các mục đang trong tiến trình sao chép để tránh nhân đôi khi backend đã tạo xong trên đĩa
-    const copyingNames = new Set(sessionCopyingItems.map((ci) => ci.name));
-
-    const folderItems = (Array.isArray(rawFolders) ? rawFolders : [])
-      .filter((f) => !sessionKeys.has(`folder-${f.id || f.path || f.name}`) && !copyingNames.has(f.name))
-      .map((f) => ({
-        ...f,
-        type: 'folder',
-        itemKey: `folder-${f.id || f.path || f.name}`,
-        drive: activeDrive,
-        size: folderSizes[`${activeDrive}:${f.path}`] ?? f.size ?? 0,
-      }));
-    const picItems = (pictures || [])
-      .filter((p) => !copyingNames.has(p.name))
-      .map((p) => ({
-        ...p,
-        type: 'picture',
-        itemKey: `picture-${p.id || p.path || p.name}`,
-        drive: activeDrive,
-      }));
-    const vidItems = (videos || [])
-      .filter((v) => !copyingNames.has(v.name))
-      .map((v) => ({
-        ...v,
-        type: 'video',
-        itemKey: `video-${v.id || v.path || v.name}`,
-        drive: activeDrive,
-      }));
-
-    const sortFn = (a, b) => {
-      if (sortBy === 'date_modified') {
-        const timeA = a.mod_time ? new Date(a.mod_time).getTime() : 0;
-        const timeB = b.mod_time ? new Date(b.mod_time).getTime() : 0;
-        if (timeB !== timeA) {
-          return timeB - timeA; // Mới nhất lên trước
-        }
-      } else if (sortBy === 'size') {
-        const sizeA = a.size || 0;
-        const sizeB = b.size || 0;
-        if (sizeB !== sizeA) {
-          return sizeB - sizeA; // Lớn nhất lên trước
-        }
-      }
-      return (a.name || '').localeCompare(b.name || '', undefined, { numeric: true, sensitivity: 'base' });
-    };
-
-    const copyingFolders = sessionCopyingItems.filter((item) => !item.type || item.type === 'folder');
-    const copyingFiles = sessionCopyingItems.filter((item) => item.type && item.type !== 'folder');
-
-    // Sắp xếp kiểu Finder: Thư mục lên trước (bao gồm cả thư mục đang copy và vừa tạo được chèn theo đúng thứ tự sort), sau đó đến tệp
-    const sortedFolders = [...folderItems, ...sessionCreatedFolders, ...copyingFolders].sort(sortFn);
-    const sortedFiles = [...picItems, ...vidItems, ...copyingFiles].sort(sortFn);
-
-    return [...sortedFolders, ...sortedFiles];
+    return assembleFinderItems({
+      rawFolders,
+      pictures,
+      videos,
+      sessionCreatedFolders,
+      sessionCopyingItems,
+      sortBy,
+      activeDrive,
+      folderSizes,
+    });
   }, [rawFolders, pictures, videos, sessionCreatedFolders, sessionCopyingItems, sortBy, activeDrive, folderSizes]);
 
   // Lọc nội dung chỉ trong phạm vi thư mục hiện tại theo searchQuery (đã debounce 250ms)
@@ -229,41 +410,21 @@ function ContentsView() {
   // Hỗ trợ phím tắt Cmd+A (chọn tất cả), Cmd+C (sao chép), Cmd+X (cắt), Cmd+V (dán vào thư mục hiện tại)
   useEffect(() => {
     const handleKeyDown = (e) => {
-      try {
-        if (shouldBypassShortcut(e)) return;
-
-        if (isSelectAllShortcut(e)) {
-          e.preventDefault();
-          selectAllItems(displayItems, setSelectedKeys);
-        } else if (isCopyShortcut(e)) {
-          if (selectedKeys.size > 0) {
-            e.preventDefault();
-            const selectedItems = displayItems.filter((i) => selectedKeys.has(i.itemKey));
-            if (selectedItems.length > 1) {
-              const doCopy = copyItems || copyFolders;
-              copyMultipleItems({ items: selectedItems, copyItems: doCopy });
-            } else {
-              copySingleItem({ selectedKeys, displayItems, copyItem });
-            }
-          }
-        } else if (isCutShortcut(e)) {
-          if (selectedKeys.size > 0) {
-            e.preventDefault();
-            cutSingleItem({ selectedKeys, displayItems, cutItem });
-          }
-        } else if (isPasteShortcut(e)) {
-          if (!isPasting) {
-            e.preventDefault();
-            if (Array.isArray(copiedItems) && copiedItems.length > 1) {
-              pasteMultipleFolders({ handlePaste, activeDrive, currentPath });
-            } else {
-              pasteSingleItem({ handlePaste, activeDrive, currentPath });
-            }
-          }
-        }
-      } catch (err) {
-        console.error('[ContentsView] Error handling shortcut:', err);
-      }
+      dispatchFinderShortcuts({
+        e,
+        displayItems,
+        selectedKeys,
+        setSelectedKeys,
+        copyItem,
+        copyItems,
+        cutItem,
+        copyFolders,
+        copiedItems,
+        isPasting,
+        handlePaste,
+        activeDrive,
+        currentPath,
+      });
     };
 
     window.addEventListener('keydown', handleKeyDown);
@@ -273,29 +434,13 @@ function ContentsView() {
   }, [displayItems, selectedKeys, copyItem, copyItems, copyFolders, cutItem, copiedItems, isPasting, handlePaste, activeDrive, currentPath]);
 
   const handleItemContextMenu = useCallback((item, e) => {
-    e.preventDefault();
-    e.stopPropagation();
-
-    let targetKeys = selectedKeys;
-    if (!selectedKeys.has(item.itemKey)) {
-      targetKeys = new Set([item.itemKey]);
-      setSelectedKeys(targetKeys);
-    }
-
-    // Lấy toàn bộ danh sách các mục đang được chọn (thư mục, hình ảnh, video)
-    const selectedItems = displayItems.filter((i) => targetKeys.has(i.itemKey));
-
-    window.dispatchEvent(new CustomEvent('close-more-menu'));
-    window.dispatchEvent(
-      new CustomEvent('open-folder-context-menu', {
-        detail: {
-          clientX: e.clientX,
-          clientY: e.clientY,
-          target: item,
-          selectedItems: selectedItems.length > 0 ? selectedItems : [item],
-        },
-      })
-    );
+    dispatchItemContextMenu({
+      e,
+      item,
+      selectedKeys,
+      setSelectedKeys,
+      displayItems,
+    });
   }, [selectedKeys, displayItems]);
 
   const { isDragging, boxRef, handleMouseDown } = useDragSelect({
@@ -308,7 +453,6 @@ function ContentsView() {
   const handleItemClick = (item, e) => {
     e.stopPropagation();
     if (selectedKeys.has(item.itemKey) && selectedKeys.size === 1 && item.type === 'folder') {
-      // Đã chọn thư mục rồi click tiếp -> mở thư mục
       navigate(`/${activeDrive}?path=${encodeURIComponent(item.path)}`);
     } else {
       setSelectedKeys(new Set([item.itemKey]));

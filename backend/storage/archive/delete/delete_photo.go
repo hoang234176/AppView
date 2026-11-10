@@ -24,6 +24,21 @@ type PhotoDeleteOutput struct {
 	Deleted bool   `json:"deleted"`
 }
 
+func publishItemDeletedEvent(drive, targetRelPath string) {
+	parentFolder := filepath.ToSlash(filepath.Dir(targetRelPath))
+	if parentFolder == "." || parentFolder == "/" {
+		parentFolder = ""
+	}
+
+	_ = events.Publish(events.FilesystemEvent{
+		Type:       "items_deleted",
+		Drive:      drive,
+		Path:       targetRelPath,
+		Paths:      []string{targetRelPath},
+		ParentPath: parentFolder,
+	})
+}
+
 func executeDeleteSingleMediaFile(driveName, relPath, mediaType string) (*PhotoDeleteOutput, error) {
 	_ = mediaType
 	targetRelPath := filepath.ToSlash(filepath.Clean(strings.TrimSpace(relPath)))
@@ -51,18 +66,7 @@ func executeDeleteSingleMediaFile(driveName, relPath, mediaType string) (*PhotoD
 		return nil, err
 	}
 
-	parentFolder := filepath.ToSlash(filepath.Dir(targetRelPath))
-	if parentFolder == "." || parentFolder == "/" {
-		parentFolder = ""
-	}
-
-	_ = events.Publish(events.FilesystemEvent{
-		Type:       "items_deleted",
-		Drive:      targetDrive,
-		Path:       targetRelPath,
-		Paths:      []string{targetRelPath},
-		ParentPath: parentFolder,
-	})
+	publishItemDeletedEvent(targetDrive, targetRelPath)
 
 	return &PhotoDeleteOutput{
 		Drive:   targetDrive,

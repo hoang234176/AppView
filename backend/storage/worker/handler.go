@@ -2955,6 +2955,65 @@ func (h *Handler) HandleBatchCopyMessage(msg Message, send SendFunc) {
 	})
 }
 
+func (h *Handler) HandleBatchDeleteMessage(msg Message, send SendFunc) {
+	defer func() {
+		if r := recover(); r != nil {
+			_ = send(Message{
+				Type:   BatchDelete,
+				TaskID: msg.TaskID,
+				Error:  &ErrorPayload{Code: "INTERNAL_PANIC", Message: fmt.Sprintf("panic recovered: %v", r)},
+			})
+		}
+	}()
+
+	var req BatchDeleteRequestPayload
+	if len(msg.Payload) > 0 {
+		_ = json.Unmarshal(msg.Payload, &req)
+	}
+
+	deleteItems := make([]deleteop.BatchDeleteItem, len(req.Items))
+	for i, it := range req.Items {
+		deleteItems[i] = deleteop.BatchDeleteItem{
+			Path: it.Path,
+			Type: it.Type,
+		}
+	}
+
+	out, err := deleteop.ExecuteDeleteBatch(deleteop.BatchDeleteParams{
+		Drive: req.Drive,
+		Items: deleteItems,
+	})
+	if err != nil {
+		_ = send(Message{
+			Type:   BatchDelete,
+			TaskID: msg.TaskID,
+			Error:  &ErrorPayload{Code: "BATCH_DELETE_FAILED", Message: err.Error()},
+		})
+		return
+	}
+
+	results := make([]BatchDeleteItemResult, len(out.Results))
+	for i, r := range out.Results {
+		results[i] = BatchDeleteItemResult{
+			Path:    r.Path,
+			Type:    r.Type,
+			Deleted: r.Deleted,
+			Error:   r.Error,
+		}
+	}
+
+	_ = send(Message{
+		Type:   BatchDelete,
+		TaskID: msg.TaskID,
+		Result: BatchDeleteResult{
+			Drive:        out.Drive,
+			TotalItems:   out.TotalItems,
+			DeletedItems: out.DeletedItems,
+			FailedItems:  out.FailedItems,
+			Items:        results,
+		},
+	})
+}
 
 func (h *Handler) HandleFolderMoveMessage(msg Message, send SendFunc) {
 	defer func() {

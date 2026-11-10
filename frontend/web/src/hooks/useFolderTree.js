@@ -6,6 +6,9 @@ import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
 // Custom Hook quản lý trạng thái, tải dữ liệu và đồng bộ Realtime cho Cây thư mục (Folder Tree)
 // Tuyệt đối không lưu trữ bất kỳ Cache hay biến bộ nhớ dùng chung nào (No Cache)
 
+/**
+ * Chuẩn hóa định danh ổ đĩa
+ */
 function normalizeDriveId(drive) {
   if (!drive) return '';
   const s = String(drive).trim().toUpperCase();
@@ -15,8 +18,103 @@ function normalizeDriveId(drive) {
 }
 
 /**
+ * Kiểm tra xem sự kiện hệ thống tệp có khớp với ổ đĩa đang hoạt động hay không
+ */
+function isMatchingDriveEvent(eventDriveRaw, currentDriveRaw) {
+  const eventDrive = normalizeDriveId(eventDriveRaw);
+  const currentDrive = normalizeDriveId(currentDriveRaw);
+  return !eventDrive || eventDrive === currentDrive;
+}
+
+/**
+ * Điều phối phát sự kiện tiến trình sao chép ngầm toàn cục
+ * Tuân thủ Quy tắc 16 (Small Single-Purpose Dispatcher)
+ */
+function dispatchBatchProgressEvent(message) {
+  const job = message?.batchJob || message?.batch_job_progress;
+  if (!job) return;
+
+  window.dispatchEvent(
+    new CustomEvent('folder-copying-progress', {
+      detail: {
+        id: job.id,
+        name: job.target_name || job.source_name,
+        targetName: job.target_name,
+        sourceName: job.source_name,
+        itemType: job.item_type || 'folder',
+        destDrive: job.dest_drive,
+        destPath: job.dest_folder,
+        progress: typeof job.percent === 'number' ? job.percent : 0,
+        status: job.status,
+        totalBytes: job.total_bytes,
+        copiedBytes: job.copied_bytes,
+      },
+    })
+  );
+}
+
+/**
+ * Phân tích và điều phối tin nhắn Realtime WebSocket
+ * Tuân thủ Quy tắc 16
+ */
+function handleRealtimeEventMessage(eventData, currentDrive, onFsEvent) {
+  try {
+    const message = JSON.parse(eventData);
+    if (message?.type === 'filesystem_event') {
+      if (isMatchingDriveEvent(message?.event?.drive, currentDrive)) {
+        onFsEvent?.();
+      }
+    } else if (message?.type === 'batch_job_progress') {
+      dispatchBatchProgressEvent(message);
+    }
+  } catch {
+    // Bỏ qua lỗi JSON
+  }
+}
+
+/**
+ * Cập nhật dữ liệu thành công cho tree state
+ * Tuân thủ Quy tắc 16
+ */
+function applyFolderTreeSuccess({ driveToFetch, activeTreeDriveRef, data, setTreeState }) {
+  if (activeTreeDriveRef.current === driveToFetch) {
+    setTreeState({
+      driveId: driveToFetch,
+      folders: data,
+      isLoading: false,
+    });
+  }
+}
+
+/**
+ * Cập nhật trạng thái lỗi cho tree state và thông báo toast
+ * Tuân thủ Quy tắc 16
+ */
+function applyFolderTreeFailure({
+  driveToFetch,
+  activeTreeDriveRef,
+  errMsg,
+  isBackground,
+  setTreeState,
+  triggerNotification,
+}) {
+  if (!isBackground && activeTreeDriveRef.current === driveToFetch) {
+    setTreeState({
+      driveId: driveToFetch,
+      folders: [],
+      isLoading: false,
+    });
+    triggerNotification?.({
+      type: 'error',
+      title: 'Folder Error',
+      message: errMsg,
+    });
+  }
+}
+
+/**
  * Custom Hook quản lý trạng thái, tải dữ liệu và đồng bộ Realtime cho Cây thư mục (Folder Tree)
- * Tuân thủ quy tắc 8, 9 và 10 của frontend/web/AGENTS.md
+ * Tuân thủ quy tắc 8, 9, 10, 16 của frontend/web/AGENTS.md
  * @param {string} activeDriveId - ID ổ đĩa hiện tại (HDD, SSD, ...)
  * @returns {{
  *   folders: Array,
@@ -80,64 +178,59 @@ export default function useFolderTree(activeDriveId = 'HDD') {
     });
   }
 
-  // Hàm tải dữ liệu cây thư mục từ API với cấu trúc try...catch...finally đầy đủ (Quy tắc 8 & 9)
-  const fetchTree = useCallback(async (driveToFetch, isBackground = false) => {
-    if (!hasServerConnection) return;
-    const { host, port } = resolveCoordinatorHostPort(serverConfig);
-    if (!host || !port) return;
+  // Hàm tải dữ liệu cây thư mục từ API với cấu trúc try...catch...finally đầy đủ (Quy tắc 8 & 16)
+  const fetchTree = useCallback(
+    async (driveToFetch, isBackground = false) => {
+      if (!hasServerConnection) return;
+      const { host, port } = resolveCoordinatorHostPort(serverConfig);
+      if (!host || !port) return;
 
-    if (!isBackground) {
-      setTreeState((prev) =>
-        prev.driveId === driveToFetch
-          ? { ...prev, isLoading: true }
-          : { driveId: driveToFetch, folders: [], isLoading: true }
-      );
-    }
+      if (!isBackground) {
+        setTreeState((prev) =>
+          prev.driveId === driveToFetch
+            ? { ...prev, isLoading: true }
+            : { driveId: driveToFetch, folders: [], isLoading: true }
+        );
+      }
 
-    try {
-      const res = await getFolderTreeApi(host, port, driveToFetch);
-      // Chống race condition: chỉ cập nhật nếu người dùng vẫn đang ở đúng ổ đĩa này
-      if (activeTreeDriveRef.current === driveToFetch) {
+      try {
+        const res = await getFolderTreeApi(host, port, driveToFetch);
         if (res.ok && Array.isArray(res.data)) {
-          setTreeState({
-            driveId: driveToFetch,
-            folders: res.data,
-            isLoading: false,
+          applyFolderTreeSuccess({
+            driveToFetch,
+            activeTreeDriveRef,
+            data: res.data,
+            setTreeState,
           });
         } else if (!res.ok) {
-          if (!isBackground) {
-            setTreeState({
-              driveId: driveToFetch,
-              folders: [],
-              isLoading: false,
-            });
-            triggerNotification({
-              type: 'error',
-              title: 'Folder Error',
-              message: res.error || `Cannot retrieve folder structure for ${driveToFetch}.`,
-            });
-          }
+          const errMsg = res.error || `Cannot retrieve folder structure for ${driveToFetch}.`;
+          applyFolderTreeFailure({
+            driveToFetch,
+            activeTreeDriveRef,
+            errMsg,
+            isBackground,
+            setTreeState,
+            triggerNotification,
+          });
+        }
+      } catch (err) {
+        const errMsg = err.message || `An error occurred while loading folder tree for ${driveToFetch}.`;
+        applyFolderTreeFailure({
+          driveToFetch,
+          activeTreeDriveRef,
+          errMsg,
+          isBackground,
+          setTreeState,
+          triggerNotification,
+        });
+      } finally {
+        if (!isBackground) {
+          reportTaskDone?.(driveToFetch, 'tree');
         }
       }
-    } catch (err) {
-      if (!isBackground && activeTreeDriveRef.current === driveToFetch) {
-        setTreeState({
-          driveId: driveToFetch,
-          folders: [],
-          isLoading: false,
-        });
-        triggerNotification({
-          type: 'error',
-          title: 'Folder Error',
-          message: err.message || `An error occurred while loading folder tree for ${driveToFetch}.`,
-        });
-      }
-    } finally {
-      if (!isBackground) {
-        reportTaskDone?.(driveToFetch, 'tree');
-      }
-    }
-  }, [hasServerConnection, serverConfig, triggerNotification, reportTaskDone]);
+    },
+    [hasServerConnection, serverConfig, triggerNotification, reportTaskDone]
+  );
 
   // Luôn luôn gọi API tải cây thư mục mới khi đổi ổ đĩa hoặc khi chưa có dữ liệu của ổ này
   useEffect(() => {
@@ -176,40 +269,9 @@ export default function useFolderTree(activeDriveId = 'HDD') {
 
         ws.onmessage = (event) => {
           if (!isMounted) return;
-          try {
-            const message = JSON.parse(event.data);
-            if (message?.type === 'filesystem_event') {
-              const fsEvent = message?.event;
-              const eventDrive = normalizeDriveId(fsEvent?.drive);
-              const currentDrive = normalizeDriveId(normalizedDriveId);
-              if (!eventDrive || eventDrive === currentDrive) {
-                fetchTree(normalizedDriveId, true);
-              }
-            } else if (message?.type === 'batch_job_progress') {
-              const job = message?.batchJob || message?.batch_job_progress;
-              if (job) {
-                window.dispatchEvent(
-                  new CustomEvent('folder-copying-progress', {
-                    detail: {
-                      id: job.id,
-                      name: job.target_name || job.source_name,
-                      targetName: job.target_name,
-                      sourceName: job.source_name,
-                      itemType: job.item_type || 'folder',
-                      destDrive: job.dest_drive,
-                      destPath: job.dest_folder,
-                      progress: typeof job.percent === 'number' ? job.percent : 0,
-                      status: job.status,
-                      totalBytes: job.total_bytes,
-                      copiedBytes: job.copied_bytes,
-                    },
-                  })
-                );
-              }
-            }
-          } catch {
-            // Bỏ qua lỗi JSON
-          }
+          handleRealtimeEventMessage(event.data, normalizedDriveId, () => {
+            fetchTree(normalizedDriveId, true);
+          });
         };
 
         ws.onclose = () => {
