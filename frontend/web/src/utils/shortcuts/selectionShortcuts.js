@@ -319,3 +319,29 @@ export function isPasteShortcut(e) {
     return false;
   }
 }
+
+/**
+ * Cập nhật tập hợp các mục được chọn khi click chuột (hỗ trợ Cmd/Ctrl để chọn/hủy chọn nhiều mục)
+ * Tuân thủ Quy tắc 16 (Function Decomposition & Extensibility)
+ * @param {Set<string>} prevKeys - Tập hợp các itemKey đang chọn
+ * @param {string} itemKey - itemKey của mục vừa click
+ * @param {boolean} isToggle - true nếu giữ phím Cmd (Mac) hoặc Ctrl (Windows)
+ * @returns {Set<string>} Tập hợp các itemKey mới
+ */
+export function resolveItemClickSelection(prevKeys, itemKey, isToggle) {
+  if (!itemKey) {
+    return prevKeys || new Set();
+  }
+
+  if (isToggle) {
+    const next = new Set(prevKeys);
+    if (next.has(itemKey)) {
+      next.delete(itemKey);
+    } else {
+      next.add(itemKey);
+    }
+    return next;
+  }
+
+  return new Set([itemKey]);
+}

@@ -17,18 +17,15 @@ function FolderContextMenu() {
     isOpen,
     menuPos,
     targetFolder,
-    selectedItems,
     menuRef,
     canPaste,
     isPasting,
-    copiedCount = 0,
     handleAction,
   } = useFolderContextMenu();
 
   if (!isOpen) return null;
 
   const isFolder = !targetFolder?.type || targetFolder.type === 'folder';
-  const selectedItemsCount = selectedItems?.length || 1;
 
   return createPortal(
     <div
@@ -65,9 +62,7 @@ function FolderContextMenu() {
         <span className="folder-context-menu__icon">
           <CopyIcon />
         </span>
-        <span className="folder-context-menu__label">
-          {selectedItemsCount > 1 ? `Copy (${selectedItemsCount} items)` : 'Copy'}
-        </span>
+        <span className="folder-context-menu__label">Copy</span>
       </button>
 
       {/* 3. Paste (chỉ dành riêng cho thư mục: dán tệp vào bên trong thư mục này) */}
@@ -84,7 +79,7 @@ function FolderContextMenu() {
             <PasteIcon />
           </span>
           <span className="folder-context-menu__label">
-            {isPasting ? 'Pasting...' : (copiedCount > 1 ? `Paste (${copiedCount} items)` : 'Paste')}
+            {isPasting ? 'Pasting...' : 'Paste'}
           </span>
         </button>
       )}

@@ -10,7 +10,7 @@ import Loading from '../../../../common/Loading/Loading';
 import MediaCard from '../../../../common/MediaCard/MediaCard';
 import SelectionBox from '../../../../common/SelectionBox/SelectionBox';
 import TreeChevronIcon from '../../../../../assets/icons/TreeChevronIcon';
-import { isSelectAllShortcut, isCopyShortcut, isPasteShortcut, isCutShortcut, shouldBypassShortcut, selectAllItems, copySingleItem, copyMultipleItems, cutSingleItem, cutMultipleItems, pasteSingleItem } from '../../../../../utils/shortcuts/selectionShortcuts';
+import { isSelectAllShortcut, isCopyShortcut, isPasteShortcut, isCutShortcut, shouldBypassShortcut, selectAllItems, copySingleItem, copyMultipleItems, cutSingleItem, cutMultipleItems, pasteSingleItem, resolveItemClickSelection } from '../../../../../utils/shortcuts/selectionShortcuts';
 import { pasteMultipleFolders } from '../../../../../utils/shortcuts/folderShortcuts';
 import './ContentsView.css';
 
@@ -477,11 +477,14 @@ function ContentsView() {
 
   const handleItemClick = (item, e) => {
     e.stopPropagation();
-    if (selectedKeys.has(item.itemKey) && selectedKeys.size === 1 && item.type === 'folder') {
+    const isToggle = Boolean(e?.metaKey || e?.ctrlKey);
+
+    if (!isToggle && selectedKeys.has(item.itemKey) && selectedKeys.size === 1 && item.type === 'folder') {
       navigate(`/${activeDrive}?path=${encodeURIComponent(item.path)}`);
-    } else {
-      setSelectedKeys(new Set([item.itemKey]));
+      return;
     }
+
+    setSelectedKeys((prev) => resolveItemClickSelection(prev, item.itemKey, isToggle));
   };
 
   const handleItemDoubleClick = (item, e) => {
