@@ -2955,6 +2955,87 @@ func (h *Handler) HandleBatchCopyMessage(msg Message, send SendFunc) {
 	})
 }
 
+func parseBatchMoveWorkerRequest(payload json.RawMessage) BatchMoveRequestPayload {
+	var req BatchMoveRequestPayload
+	if len(payload) > 0 {
+		_ = json.Unmarshal(payload, &req)
+	}
+	return req
+}
+
+func convertBatchMoveItems(items []BatchMoveItem) []moveop.BatchMoveItem {
+	moveItems := make([]moveop.BatchMoveItem, len(items))
+	for i, it := range items {
+		moveItems[i] = moveop.BatchMoveItem{
+			Path: it.Path,
+			Type: it.Type,
+		}
+	}
+	return moveItems
+}
+
+func convertBatchMoveResults(results []moveop.BatchMoveItemResult) []BatchMoveItemResult {
+	out := make([]BatchMoveItemResult, len(results))
+	for i, r := range results {
+		out[i] = BatchMoveItemResult{
+			Path:         r.Path,
+			Type:         r.Type,
+			Moved:        r.Moved,
+			NewPath:      r.NewPath,
+			Conflict:     r.Conflict,
+			ConflictItem: r.ConflictItem,
+			Error:        r.Error,
+		}
+	}
+	return out
+}
+
+func (h *Handler) HandleBatchMoveMessage(msg Message, send SendFunc) {
+	defer func() {
+		if r := recover(); r != nil {
+			_ = send(Message{
+				Type:   BatchMove,
+				TaskID: msg.TaskID,
+				Error:  &ErrorPayload{Code: "INTERNAL_PANIC", Message: fmt.Sprintf("panic recovered: %v", r)},
+			})
+		}
+	}()
+
+	req := parseBatchMoveWorkerRequest(msg.Payload)
+	out, err := moveop.ExecuteMoveBatch(moveop.BatchMoveParams{
+		SrcDrive:      req.SrcDrive,
+		DestDrive:     req.DestDrive,
+		DestRelFolder: req.DestFolder,
+		Resolution:    req.Resolution,
+		TaskID:        msg.TaskID,
+		Items:         convertBatchMoveItems(req.Items),
+	})
+	if err != nil {
+		_ = send(Message{
+			Type:   BatchMove,
+			TaskID: msg.TaskID,
+			Error:  &ErrorPayload{Code: "BATCH_MOVE_FAILED", Message: err.Error()},
+		})
+		return
+	}
+
+	_ = send(Message{
+		Type:   BatchMove,
+		TaskID: msg.TaskID,
+		Result: BatchMoveResult{
+			SrcDrive:     out.SrcDrive,
+			DestDrive:    out.DestDrive,
+			DestFolder:   out.DestFolder,
+			TotalItems:   out.TotalItems,
+			MovedItems:   out.MovedItems,
+			FailedItems:  out.FailedItems,
+			Conflict:     out.Conflict,
+			ConflictItem: out.ConflictItem,
+			Items:        convertBatchMoveResults(out.Results),
+		},
+	})
+}
+
 func (h *Handler) HandleBatchDeleteMessage(msg Message, send SendFunc) {
 	defer func() {
 		if r := recover(); r != nil {

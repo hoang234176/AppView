@@ -83,21 +83,29 @@ function attachCopyingFolders(nodes, copyingList) {
 }
 
 // Component đệ quy hiển thị từng mục thư mục ở mọi cấp
-function TreeItem({ item, level = 1, expandedIds, selectedId, contextFolderId, onToggle, onSelect, onContextMenuFolder, drive = 'HDD', cutItem = null }) {
+function TreeItem({ item, level = 1, expandedIds, selectedId, contextFolderId, onToggle, onSelect, onContextMenuFolder, drive = 'HDD', cutItem = null, cutItems = [] }) {
   const hasChildren = item.children && item.children.length > 0;
   const itemId = item.id || item.path;
   const isExpanded = expandedIds.has(itemId);
   const isSelected = selectedId === itemId;
   const isContextActive = contextFolderId === itemId && !isSelected;
   const cleanItemPath = String(item.path || '').trim().replace(/^\/+|\/+$/g, '');
-  const cleanCutPath = String(cutItem?.path || '').trim().replace(/^\/+|\/+$/g, '');
   const normDrive = (drive || 'HDD').toUpperCase() === 'DRIVE-1' ? 'HDD' : ((drive || 'HDD').toUpperCase() === 'DRIVE-2' ? 'SSD' : (drive || 'HDD').toUpperCase());
-  const normCutDrive = String(cutItem?.drive || normDrive).toUpperCase() === 'DRIVE-1' ? 'HDD' : (String(cutItem?.drive || normDrive).toUpperCase() === 'DRIVE-2' ? 'SSD' : String(cutItem?.drive || normDrive).toUpperCase());
+
+  const effectiveCutItems = useMemo(() => {
+    const list = Array.isArray(cutItems) ? [...cutItems] : [];
+    if (cutItem && !list.some((c) => c.path === cutItem.path && c.drive === cutItem.drive)) {
+      list.push(cutItem);
+    }
+    return list;
+  }, [cutItem, cutItems]);
 
   const isCut = Boolean(
-    cutItem &&
-    cleanCutPath === cleanItemPath &&
-    normCutDrive === normDrive
+    effectiveCutItems.some((c) => {
+      const cleanCutPath = String(c?.path || '').trim().replace(/^\/+|\/+$/g, '');
+      const normCutDrive = String(c?.drive || normDrive).toUpperCase() === 'DRIVE-1' ? 'HDD' : (String(c?.drive || normDrive).toUpperCase() === 'DRIVE-2' ? 'SSD' : String(c?.drive || normDrive).toUpperCase());
+      return cleanCutPath === cleanItemPath && normCutDrive === normDrive;
+    })
   );
   const itemStyle = level > 1 ? { paddingLeft: `${6 + (level - 1) * 28}px` } : undefined;
 
@@ -190,7 +198,7 @@ function TreeItem({ item, level = 1, expandedIds, selectedId, contextFolderId, o
               onSelect={onSelect}
               onContextMenuFolder={onContextMenuFolder}
               drive={drive}
-              cutItem={cutItem}
+              cutItems={effectiveCutItems}
             />
           ))}
         </div>
@@ -203,7 +211,7 @@ function SidebarTree({ activeDriveId = 'drive-1', isLoading = false }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { folders, normalizedDriveId, isFetchingTree } = useFolderTree(activeDriveId);
-  const { activeCopyingJobs, copiedItem } = useLayout();
+  const { activeCopyingJobs, copiedItem, copiedItems = [] } = useLayout();
   const scrollContainerRef = useRef(null);
   const [floatingDirection, setFloatingDirection] = useState(null); // 'above' | 'below' | null
 
@@ -219,6 +227,21 @@ function SidebarTree({ activeDriveId = 'drive-1', isLoading = false }) {
       return normDest === normCurrent && (j.type || 'folder') === 'folder';
     });
   }, [activeCopyingJobs, normalizedDriveId]);
+
+  const cutFoldersList = useMemo(() => {
+    const list = [];
+    if (copiedItem?.mode === 'cut') {
+      list.push(copiedItem);
+    }
+    if (Array.isArray(copiedItems)) {
+      copiedItems.forEach((c) => {
+        if (c?.mode === 'cut' && !list.some((it) => it.path === c.path && it.drive === c.drive)) {
+          list.push(c);
+        }
+      });
+    }
+    return list;
+  }, [copiedItem, copiedItems]);
 
   // Tập hợp các ID thư mục cha tự động mở rộng khi có thư mục con đang copy (Pure Derived State)
   const effectiveExpandedIds = useMemo(() => {
@@ -571,7 +594,7 @@ function SidebarTree({ activeDriveId = 'drive-1', isLoading = false }) {
               onSelect={handleSelect}
               onContextMenuFolder={handleContextMenuFolder}
               drive={normalizedDriveId}
-              cutItem={copiedItem?.mode === 'cut' ? copiedItem : null}
+              cutItems={cutFoldersList}
             />
           ))}
         </div>

@@ -8,11 +8,115 @@ import {
   moveFolderApi,
   movePictureApi,
   moveVideoApi,
+  moveBatchApi,
 } from '../api/api';
 import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
 
 /**
- * Thực hiện dán hàng loạt mục (thư mục, ảnh, video) qua API POST /api/v1/copy/batch
+ * Kiểm tra các ràng buộc vị trí khi di chuyển hàng loạt (chặn di chuyển vào chính nó hoặc cùng thư mục cha)
+ */
+function validateBatchMoveConstraints({ copiedItems, srcDrive, targetDestDrive, targetDestPath, triggerNotification }) {
+  if (srcDrive.toLowerCase() !== targetDestDrive.toLowerCase()) {
+    return true;
+  }
+  const cleanDest = targetDestPath.replace(/^\/+|\/+$/g, '');
+
+  for (const item of copiedItems) {
+    const itemPath = String(item?.path || item?.srcPath || '').trim().replace(/^\/+|\/+$/g, '');
+    const itemParent = itemPath.includes('/') ? itemPath.substring(0, itemPath.lastIndexOf('/')) : '';
+
+    if (itemParent === cleanDest) {
+      triggerNotification({
+        type: 'warning',
+        title: 'Same Location',
+        message: 'Source and destination are the same.',
+      });
+      return false;
+    }
+
+    if (item?.type === 'folder' && (cleanDest === itemPath || cleanDest.startsWith(itemPath + '/'))) {
+      triggerNotification({
+        type: 'warning',
+        title: 'Circular Move',
+        message: 'Cannot move a folder into itself or its subfolder.',
+      });
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Điều phối gọi API tương ứng cho hành động batch (move hoặc copy)
+ */
+async function dispatchBatchOperationApi(host, port, batchPayload, isCut) {
+  try {
+    if (isCut) {
+      return await moveBatchApi(host, port, batchPayload);
+    }
+    return await copyBatchApi(host, port, batchPayload);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err.message || 'Error communicating with server.',
+    };
+  } finally {
+    // Hoàn tất chu kỳ dispatch batch API
+  }
+}
+
+/**
+ * Xử lý sự kiện thành công sau khi batch paste hoặc batch move hoàn tất
+ */
+function handleBatchPasteSuccess({
+  res,
+  copiedItems,
+  targetDestDrive,
+  targetDestPath,
+  isCut,
+  clearCopiedItem,
+  triggerNotification,
+}) {
+  window.dispatchEvent(new CustomEvent('refresh-tree'));
+  window.dispatchEvent(new CustomEvent('refresh-contents'));
+
+  if (isCut) {
+    clearCopiedItem?.();
+    copiedItems.forEach((item) => {
+      if (item?.type === 'folder') {
+        const itemPath = String(item?.path || item?.srcPath || '').trim();
+        const itemName = item?.name || itemPath.split('/').filter(Boolean).pop();
+        const finalNewPath = targetDestPath ? `${targetDestPath}/${itemName}` : itemName;
+        window.dispatchEvent(
+          new CustomEvent('folder-moved', {
+            detail: {
+              oldPath: itemPath,
+              newPath: finalNewPath,
+              drive: targetDestDrive,
+            },
+          })
+        );
+      }
+    });
+
+    const count = res.data?.moved_items || copiedItems.length;
+    triggerNotification({
+      type: 'success',
+      title: 'Move Completed',
+      message: `Moved ${count} item(s) successfully.`,
+    });
+  } else {
+    const count = res.data?.success_count || copiedItems.length;
+    triggerNotification({
+      type: 'success',
+      title: 'Paste Completed',
+      message: `Pasted ${count} item(s) successfully.`,
+    });
+  }
+}
+
+/**
+ * Thực hiện dán hoặc di chuyển hàng loạt mục qua API
  * Tuân thủ Quy tắc 8 (try...catch...finally) và Quy tắc 16 (Function Decomposition & Extensibility)
  */
 async function executeBatchPasteAction({
@@ -22,8 +126,15 @@ async function executeBatchPasteAction({
   srcDrive,
   targetDestDrive,
   targetDestPath,
+  clearCopiedItem,
   triggerNotification,
 }) {
+  const isCut = copiedItems.some((item) => item?.mode === 'cut');
+
+  if (isCut && !validateBatchMoveConstraints({ copiedItems, srcDrive, targetDestDrive, targetDestPath, triggerNotification })) {
+    return false;
+  }
+
   try {
     const batchPayload = {
       items: copiedItems.map((item) => ({
@@ -33,9 +144,10 @@ async function executeBatchPasteAction({
       src_drive: srcDrive,
       dest_drive: targetDestDrive,
       dest_path: targetDestPath,
+      dest_folder: targetDestPath,
     };
 
-    const res = await copyBatchApi(host, port, batchPayload);
+    const res = await dispatchBatchOperationApi(host, port, batchPayload, isCut);
 
     if (!res.ok) {
       if (res.isConflict) {
@@ -49,7 +161,7 @@ async function executeBatchPasteAction({
               srcPath: conflictItem,
               destDrive: targetDestDrive,
               destPath: targetDestPath,
-              mode: 'copy',
+              mode: isCut ? 'cut' : 'copy',
             },
           })
         );
@@ -58,31 +170,31 @@ async function executeBatchPasteAction({
 
       triggerNotification({
         type: 'error',
-        title: 'Paste Failed',
-        message: res.error || 'Failed to paste items.',
+        title: isCut ? 'Move Failed' : 'Paste Failed',
+        message: res.error || (isCut ? 'Failed to move items.' : 'Failed to paste items.'),
       });
       return false;
     }
 
-    window.dispatchEvent(new CustomEvent('refresh-tree'));
-    window.dispatchEvent(new CustomEvent('refresh-contents'));
-
-    const count = res.data?.success_count || copiedItems.length;
-    triggerNotification({
-      type: 'success',
-      title: 'Paste Completed',
-      message: `Pasted ${count} item(s) successfully.`,
+    handleBatchPasteSuccess({
+      res,
+      copiedItems,
+      targetDestDrive,
+      targetDestPath,
+      isCut,
+      clearCopiedItem,
+      triggerNotification,
     });
     return true;
   } catch (err) {
     triggerNotification({
       type: 'error',
-      title: 'Paste Error',
-      message: err.message || 'An unexpected error occurred while pasting items.',
+      title: isCut ? 'Move Error' : 'Paste Error',
+      message: err.message || (isCut ? 'An unexpected error occurred while moving items.' : 'An unexpected error occurred while pasting items.'),
     });
     return false;
   } finally {
-    // Hoàn tất chu kỳ gọi batch copy API
+    // Hoàn tất chu kỳ gọi batch paste/move API
   }
 }
 
@@ -287,6 +399,7 @@ export default function usePasteItem() {
             srcDrive,
             targetDestDrive,
             targetDestPath,
+            clearCopiedItem,
             triggerNotification,
           });
         }

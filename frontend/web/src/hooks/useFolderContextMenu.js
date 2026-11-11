@@ -27,6 +27,7 @@ async function dispatchContextMenuAction({
   folder,
   selectedItems,
   cutItem,
+  cutItems,
   copyItem,
   copyItems,
   copyFolders,
@@ -42,7 +43,11 @@ async function dispatchContextMenuAction({
 
   switch (actionKey) {
     case 'cut':
-      cutItem?.(folder);
+      if (selectedItems.length > 1) {
+        cutItems?.(selectedItems);
+      } else {
+        cutItem?.(folder);
+      }
       break;
 
     case 'copy':
@@ -100,7 +105,7 @@ async function dispatchContextMenuAction({
  * Tuân thủ Quy tắc 8, 9, 10, 14, 15 và 16 của frontend/web/AGENTS.md
  */
 export default function useFolderContextMenu() {
-  const { openRenameFolder, openGetInfo, openDeleteFolder, copyItem, copyItems, cutItem, copyToClipboard, copyFolders } = useLayout();
+  const { openRenameFolder, openGetInfo, openDeleteFolder, copyItem, copyItems, cutItem, cutItems, copyToClipboard, copyFolders } = useLayout();
   const { canPaste, isPasting, copiedCount, handlePaste } = usePasteItem();
   const [isOpen, setIsOpen] = useState(false);
   const [menuPos, setMenuPos] = useState({ x: 0, y: 0 });
@@ -194,6 +199,7 @@ export default function useFolderContextMenu() {
         folder,
         selectedItems,
         cutItem,
+        cutItems,
         copyItem,
         copyItems,
         copyFolders,
@@ -206,7 +212,7 @@ export default function useFolderContextMenu() {
         openDeleteFolder,
       });
     },
-    [handleClose, selectedItems, cutItem, copyItem, copyItems, copyFolders, copyToClipboard, canPaste, isPasting, handlePaste, openRenameFolder, openGetInfo, openDeleteFolder]
+    [handleClose, selectedItems, cutItem, cutItems, copyItem, copyItems, copyFolders, copyToClipboard, canPaste, isPasting, handlePaste, openRenameFolder, openGetInfo, openDeleteFolder]
   );
 
   return {

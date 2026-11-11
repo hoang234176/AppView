@@ -1212,3 +1212,26 @@ func (c *Coordinator) DeleteBatch(ctx context.Context, req protocol.BatchDeleteR
 	}
 	return &res, nil
 }
+
+func (c *Coordinator) MoveBatch(ctx context.Context, req protocol.BatchMoveRequestPayload) (*protocol.BatchMoveResult, error) {
+	storageWorker, ok := c.workers.AnyFor(string(protocol.DownloadFile))
+	if !ok {
+		return nil, fmt.Errorf("storage worker is unavailable")
+	}
+	payload := mustJSON(req)
+	resp, err := c.CallWorkerRPC(ctx, storageWorker.ID, protocol.Message{
+		Type:    protocol.BatchMove,
+		Payload: payload,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if resp.Error != nil {
+		return nil, fmt.Errorf("%s: %s", resp.Error.Code, resp.Error.Message)
+	}
+	var res protocol.BatchMoveResult
+	if err := json.Unmarshal(resp.Result, &res); err != nil {
+		return nil, fmt.Errorf("invalid response from storage worker: %w", err)
+	}
+	return &res, nil
+}

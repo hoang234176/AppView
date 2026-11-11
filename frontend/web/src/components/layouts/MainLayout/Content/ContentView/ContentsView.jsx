@@ -10,7 +10,7 @@ import Loading from '../../../../common/Loading/Loading';
 import MediaCard from '../../../../common/MediaCard/MediaCard';
 import SelectionBox from '../../../../common/SelectionBox/SelectionBox';
 import TreeChevronIcon from '../../../../../assets/icons/TreeChevronIcon';
-import { isSelectAllShortcut, isCopyShortcut, isPasteShortcut, isCutShortcut, shouldBypassShortcut, selectAllItems, copySingleItem, copyMultipleItems, cutSingleItem, pasteSingleItem } from '../../../../../utils/shortcuts/selectionShortcuts';
+import { isSelectAllShortcut, isCopyShortcut, isPasteShortcut, isCutShortcut, shouldBypassShortcut, selectAllItems, copySingleItem, copyMultipleItems, cutSingleItem, cutMultipleItems, pasteSingleItem } from '../../../../../utils/shortcuts/selectionShortcuts';
 import { pasteMultipleFolders } from '../../../../../utils/shortcuts/folderShortcuts';
 import './ContentsView.css';
 
@@ -165,6 +165,7 @@ function dispatchFinderShortcuts({
   copyItem,
   copyItems,
   cutItem,
+  cutItems,
   copyFolders,
   copiedItems,
   openDeleteFolder,
@@ -199,7 +200,12 @@ function dispatchFinderShortcuts({
     if (isCutShortcut(e)) {
       if (selectedKeys.size > 0) {
         e.preventDefault();
-        cutSingleItem({ selectedKeys, displayItems, cutItem });
+        const selectedItems = displayItems.filter((i) => selectedKeys.has(i.itemKey));
+        if (selectedItems.length > 1) {
+          cutMultipleItems({ items: selectedItems, cutItems });
+        } else {
+          cutSingleItem({ selectedKeys, displayItems, cutItem });
+        }
       }
       return;
     }
@@ -277,6 +283,7 @@ function ContentsView() {
     copyItem,
     copyItems,
     cutItem,
+    cutItems,
     copyFolders,
     copiedItems = [],
     openDeleteFolder,
@@ -434,6 +441,7 @@ function ContentsView() {
         copyItem,
         copyItems,
         cutItem,
+        cutItems,
         copyFolders,
         copiedItems,
         openDeleteFolder,
@@ -448,7 +456,7 @@ function ContentsView() {
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [displayItems, selectedKeys, copyItem, copyItems, copyFolders, cutItem, copiedItems, openDeleteFolder, isPasting, handlePaste, activeDrive, currentPath]);
+  }, [displayItems, selectedKeys, copyItem, copyItems, copyFolders, cutItem, cutItems, copiedItems, openDeleteFolder, isPasting, handlePaste, activeDrive, currentPath]);
 
   const handleItemContextMenu = useCallback((item, e) => {
     dispatchItemContextMenu({

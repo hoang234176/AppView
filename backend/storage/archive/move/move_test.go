@@ -125,3 +125,74 @@ func TestExecuteMovePhotoAndVideo(t *testing.T) {
 		t.Fatalf("expected source video to be deleted")
 	}
 }
+
+func TestExecuteMoveBatch(t *testing.T) {
+	tempDir := t.TempDir()
+	oldRoot := configs.DEFAULT_ROOT_PATH
+	configs.DEFAULT_ROOT_PATH = tempDir
+	defer func() { configs.DEFAULT_ROOT_PATH = oldRoot }()
+
+	targetDir := filepath.Join(tempDir, "BatchTarget")
+	_ = os.Mkdir(targetDir, 0755)
+
+	folderSrc := filepath.Join(tempDir, "BatchFolder")
+	_ = os.Mkdir(folderSrc, 0755)
+	_ = os.WriteFile(filepath.Join(folderSrc, "item.txt"), []byte("inner"), 0644)
+
+	photoSrc := filepath.Join(tempDir, "img.jpg")
+	videoSrc := filepath.Join(tempDir, "clip.mp4")
+	_ = os.WriteFile(photoSrc, []byte("photo-data"), 0644)
+	_ = os.WriteFile(videoSrc, []byte("video-data"), 0644)
+
+	// 1. Empty items returns error
+	_, err := ExecuteMoveBatch(BatchMoveParams{
+		SrcDrive:      "HDD",
+		DestDrive:     "HDD",
+		DestRelFolder: "BatchTarget",
+		Items:         []BatchMoveItem{},
+	})
+	if err == nil {
+		t.Fatalf("expected error for empty items, got nil")
+	}
+
+	// 2. Batch move 3 items: folder, photo, video
+	res, err := ExecuteMoveBatch(BatchMoveParams{
+		SrcDrive:      "HDD",
+		DestDrive:     "HDD",
+		DestRelFolder: "BatchTarget",
+		Items: []BatchMoveItem{
+			{Path: "BatchFolder", Type: "folder"},
+			{Path: "img.jpg", Type: "picture"},
+			{Path: "clip.mp4", Type: "video"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("unexpected error in ExecuteMoveBatch: %v", err)
+	}
+
+	if res.TotalItems != 3 || res.MovedItems != 3 || res.FailedItems != 0 {
+		t.Fatalf("unexpected counts: total=%d, moved=%d, failed=%d", res.TotalItems, res.MovedItems, res.FailedItems)
+	}
+
+	// Verify target files exist
+	if _, statErr := os.Stat(filepath.Join(targetDir, "BatchFolder", "item.txt")); statErr != nil {
+		t.Fatalf("expected moved folder contents to exist: %v", statErr)
+	}
+	if _, statErr := os.Stat(filepath.Join(targetDir, "img.jpg")); statErr != nil {
+		t.Fatalf("expected moved image to exist: %v", statErr)
+	}
+	if _, statErr := os.Stat(filepath.Join(targetDir, "clip.mp4")); statErr != nil {
+		t.Fatalf("expected moved video to exist: %v", statErr)
+	}
+
+	// Verify source files no longer exist
+	if _, statErr := os.Stat(folderSrc); !os.IsNotExist(statErr) {
+		t.Fatalf("expected source folder to be moved away")
+	}
+	if _, statErr := os.Stat(photoSrc); !os.IsNotExist(statErr) {
+		t.Fatalf("expected source image to be moved away")
+	}
+	if _, statErr := os.Stat(videoSrc); !os.IsNotExist(statErr) {
+		t.Fatalf("expected source video to be moved away")
+	}
+}

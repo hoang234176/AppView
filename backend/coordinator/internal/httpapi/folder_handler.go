@@ -224,6 +224,44 @@ func parseBatchDeleteRequest(request *http.Request) (protocol.BatchDeleteRequest
 	return req, nil
 }
 
+func parseBatchMoveRequest(request *http.Request) (protocol.BatchMoveRequestPayload, error) {
+	var req protocol.BatchMoveRequestPayload
+	if err := json.NewDecoder(request.Body).Decode(&req); err != nil {
+		return req, fmt.Errorf("invalid request payload")
+	}
+
+	if len(req.Items) == 0 {
+		return req, fmt.Errorf("items cannot be empty")
+	}
+
+	if req.SrcDrive == "" {
+		req.SrcDrive = "HDD"
+	}
+	if req.DestDrive == "" {
+		req.DestDrive = req.SrcDrive
+	}
+	req.DestFolder = strings.TrimSpace(req.DestFolder)
+
+	validItems := make([]protocol.BatchMoveItem, 0, len(req.Items))
+	for _, item := range req.Items {
+		item.Path = strings.TrimSpace(item.Path)
+		if item.Path == "" || item.Path == "/" || item.Path == "." {
+			continue
+		}
+		if item.Type == "" {
+			item.Type = "folder"
+		}
+		validItems = append(validItems, item)
+	}
+
+	if len(validItems) == 0 {
+		return req, fmt.Errorf("no valid items to move")
+	}
+	req.Items = validItems
+
+	return req, nil
+}
+
 func parseItemMoveRequest(request *http.Request, defaultType string) (protocol.FolderMoveRequestPayload, error) {
 	var req protocol.FolderMoveRequestPayload
 	if err := json.NewDecoder(request.Body).Decode(&req); err != nil {
@@ -613,6 +651,53 @@ func (h *FolderHandler) BatchDelete(writer http.ResponseWriter, request *http.Re
 
 	writeJSON(writer, http.StatusOK, map[string]any{
 		"message": "Batch delete completed successfully",
+		"data":    res,
+	})
+}
+
+func (h *FolderHandler) BatchMove(writer http.ResponseWriter, request *http.Request) {
+	defer func() {
+		if r := recover(); r != nil {
+			writeJSON(writer, http.StatusInternalServerError, map[string]string{
+				"error": fmt.Sprintf("Internal server error: %v", r),
+			})
+		}
+	}()
+
+	if request.Method != http.MethodPost {
+		writeJSON(writer, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		return
+	}
+
+	req, err := parseBatchMoveRequest(request)
+	if err != nil {
+		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(request.Context(), 30*time.Second)
+	defer cancel()
+
+	res, err := h.coordinator.MoveBatch(ctx, req)
+	if err != nil {
+		statusCode, errMsg := mapFolderServiceError(err)
+		writeJSON(writer, statusCode, map[string]string{"error": errMsg})
+		return
+	}
+
+	if res.Conflict {
+		writeJSON(writer, http.StatusConflict, map[string]any{
+			"status":        "conflict",
+			"conflict":      true,
+			"conflict_item": res.ConflictItem,
+			"message":       fmt.Sprintf("An item named '%s' already exists in destination", res.ConflictItem),
+			"data":          res,
+		})
+		return
+	}
+
+	writeJSON(writer, http.StatusOK, map[string]any{
+		"message": "Items moved successfully",
 		"data":    res,
 	})
 }

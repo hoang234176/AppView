@@ -31,7 +31,7 @@ function formatDisplayName(name, isFolder) {
  * Hỗ trợ Khối Icon Dự phòng (Fallback) khi không tải được thumbnail
  */
 function MediaCard({ item, isSelected = false, onClick, onDoubleClick, onSelect, onContextMenu }) {
-  const { copiedItem } = useLayout();
+  const { copiedItem, copiedItems = [] } = useLayout();
   const [cardRef, isVisible] = useLazyViewport();
   const [imgError, setImgError] = useState(false);
   const [prevThumb, setPrevThumb] = useState(item?.thumbnail_url || item?.url);
@@ -44,9 +44,12 @@ function MediaCard({ item, isSelected = false, onClick, onDoubleClick, onSelect,
   }
 
   const isCut = Boolean(
-    copiedItem?.mode === 'cut' &&
-    copiedItem?.path === item?.path &&
-    (!copiedItem?.drive || !item?.drive || copiedItem.drive.toLowerCase() === item.drive.toLowerCase())
+    (copiedItem?.mode === 'cut' &&
+      copiedItem?.path === item?.path &&
+      (!copiedItem?.drive || !item?.drive || copiedItem.drive.toLowerCase() === item.drive.toLowerCase())) ||
+    (Array.isArray(copiedItems) && copiedItems.some(
+      (c) => c?.mode === 'cut' && c?.path === item?.path && (!c?.drive || !item?.drive || c.drive.toLowerCase() === item.drive.toLowerCase())
+    ))
   );
 
   const isFolder = item?.type === 'folder';

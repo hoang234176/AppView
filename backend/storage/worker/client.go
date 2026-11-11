@@ -193,6 +193,8 @@ func (c *Client) connectOnce(ctx context.Context) error {
 			go c.handler.HandleFolderMoveMessage(incoming, safeConn.Send)
 		case BatchCopy:
 			go c.handler.HandleBatchCopyMessage(incoming, safeConn.Send)
+		case BatchMove:
+			go c.handler.HandleBatchMoveMessage(incoming, safeConn.Send)
 		case BatchDelete:
 			go c.handler.HandleBatchDeleteMessage(incoming, safeConn.Send)
 		case ProtocolError:

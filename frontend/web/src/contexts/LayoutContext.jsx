@@ -302,6 +302,26 @@ export function LayoutProvider({ children }) {
     });
   }, [triggerNotification]);
 
+  const cutItems = useCallback((items) => {
+    if (!Array.isArray(items) || items.length === 0) return;
+    const cleanItems = items.map((it) => ({
+      name: it.name || '',
+      path: it.path || it.srcPath || '',
+      type: it.type || 'folder',
+      drive: it.drive || it.srcDrive || 'HDD',
+      mode: 'cut',
+      thumbnail_url: it.thumbnail_url || it.url || '',
+      url: it.url || '',
+    }));
+    setCopiedItem(cleanItems[0]);
+    setCopiedItems(cleanItems);
+    triggerNotification({
+      type: 'success',
+      title: cleanItems.length > 1 ? `${cleanItems.length} Items Cut` : 'Item Cut',
+      message: cleanItems.length > 1 ? `Ready to move ${cleanItems.length} items` : `Ready to move: "${cleanItems[0].name}"`,
+    });
+  }, [triggerNotification]);
+
   const clearCopiedItem = useCallback(() => {
     setCopiedItem(null);
     setCopiedItems([]);
@@ -706,6 +726,7 @@ export function LayoutProvider({ children }) {
     copyItems,
     copyFolders,
     cutItem,
+    cutItems,
     clearCopiedItem,
     clipboardItem: copiedItem,
     copyToClipboard: copyItem,
@@ -772,6 +793,7 @@ export function LayoutProvider({ children }) {
     copyItems,
     copyFolders,
     cutItem,
+    cutItems,
     clearCopiedItem,
     activeCopyingJobs,
   ]);

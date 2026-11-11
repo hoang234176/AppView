@@ -241,6 +241,46 @@ export function cutSingleItem({ selectedKeys, displayItems, cutItem }) {
 export const cutSelectedItems = cutSingleItem;
 
 /**
+ * Thực hiện hành động cắt nhiều mục (hỗ trợ cả Thư mục, Hình ảnh, Video)
+ * Tuân thủ Quy tắc 8 (try-catch-finally) và Quy tắc 16 (Function Decomposition & Extensibility)
+ * @param {Object} params
+ * @param {Set} [params.selectedKeys] - Tập hợp itemKey của các mục đang chọn
+ * @param {Array} [params.displayItems] - Mảng các mục đang hiển thị trên giao diện
+ * @param {Array} [params.items] - Hoặc truyền trực tiếp mảng các mục cần cắt
+ * @param {Function} params.cutItems - Hàm cutItems từ useLayout()
+ * @returns {boolean} true nếu cắt thành công
+ */
+export function cutMultipleItems({ selectedKeys, displayItems, items, cutItems }) {
+  try {
+    const targetItems = Array.isArray(items) && items.length > 0
+      ? items
+      : (Array.isArray(displayItems) && selectedKeys
+        ? displayItems.filter((item) => selectedKeys.has(item?.itemKey))
+        : []);
+
+    if (targetItems.length === 0) return false;
+
+    if (cutItems && typeof cutItems === 'function') {
+      cutItems(targetItems);
+    }
+
+    const pathsText = targetItems.map((it) => it?.path).filter(Boolean).join('\n');
+    if (pathsText && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(pathsText).catch((err) => {
+        console.warn('[selectionShortcuts] Failed to write paths to clipboard:', err);
+      });
+    }
+
+    return true;
+  } catch (err) {
+    console.error('[selectionShortcuts] Error in cutMultipleItems:', err);
+    return false;
+  } finally {
+    // Hoàn tất chu kỳ cắt nhiều mục
+  }
+}
+
+/**
  * Thực hiện hành động dán mục đơn lẻ vào thư mục đích
  * Tuân thủ Quy tắc 8 (try-catch-finally)
  * @param {Object} params

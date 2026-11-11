@@ -26,6 +26,7 @@ export const COPY_BATCH_API = '/api/v1/copy/batch';
 export const MOVE_FOLDER_API = '/api/v1/folder/move';
 export const MOVE_PICTURE_API = '/api/v1/move/picture';
 export const MOVE_VIDEO_API = '/api/v1/move/video';
+export const MOVE_BATCH_API = '/api/v1/move/batch';
 
 // 2. HTTP METHODS VIẾT HOA
 export const HTTP_METHOD_GET = 'GET';
@@ -52,6 +53,7 @@ export const DEFAULT_COPY_BATCH_TIMEOUT_MS = 0; // 0 = Không giới hạn timeo
 export const DEFAULT_MOVE_FOLDER_TIMEOUT_MS = 0; // 0 = Không giới hạn timeout
 export const DEFAULT_MOVE_PICTURE_TIMEOUT_MS = 0; // 0 = Không giới hạn timeout
 export const DEFAULT_MOVE_VIDEO_TIMEOUT_MS = 0; // 0 = Không giới hạn timeout
+export const DEFAULT_MOVE_BATCH_TIMEOUT_MS = 0; // 0 = Không giới hạn timeout
 
 /**
  * Kiểm tra kết nối tới dịch vụ Coordinator qua endpoint GET /health
@@ -1168,6 +1170,32 @@ export async function copyBatchApi(
   }
 }
 
+/**
+ * Di chuyển hàng loạt mục (thư mục, hình ảnh, video) qua endpoint POST /api/v1/move/batch
+ * @param {string} host - Host hoặc IP Coordinator
+ * @param {string|number} port - Cổng Coordinator
+ * @param {object} payload - { src_drive, dest_drive, dest_folder, resolution, items: [{path, type}] }
+ * @param {number} timeoutMs - Thời gian chờ tối đa (0 = không giới hạn)
+ * @returns {Promise<{ ok: boolean, isConflict?: boolean, conflictData?: object, data?: object, message?: string, error?: string }>}
+ */
+export async function moveBatchApi(
+  host,
+  port,
+  payload = {},
+  timeoutMs = DEFAULT_MOVE_BATCH_TIMEOUT_MS
+) {
+  try {
+    return await postItemOperation(MOVE_BATCH_API, 'Batch move', host, port, payload, timeoutMs);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err.message || 'Error communicating with server.',
+    };
+  } finally {
+    // Hoàn tất chu kỳ gọi di chuyển hàng loạt
+  }
+}
+
 
 /**
  * Di chuyển thư mục qua endpoint POST /api/v1/folder/move
@@ -1268,6 +1296,7 @@ export default {
   MOVE_FOLDER_API,
   MOVE_PICTURE_API,
   MOVE_VIDEO_API,
+  MOVE_BATCH_API,
   HTTP_METHOD_GET,
   HTTP_METHOD_POST,
   HTTP_METHOD_PATCH,
@@ -1288,6 +1317,7 @@ export default {
   DEFAULT_MOVE_FOLDER_TIMEOUT_MS,
   DEFAULT_MOVE_PICTURE_TIMEOUT_MS,
   DEFAULT_MOVE_VIDEO_TIMEOUT_MS,
+  DEFAULT_MOVE_BATCH_TIMEOUT_MS,
   checkCoordinatorHealth,
   verifyCookiesApi,
   updateCookiesApi,
@@ -1308,4 +1338,5 @@ export default {
   moveFolderApi,
   movePictureApi,
   moveVideoApi,
+  moveBatchApi,
 };

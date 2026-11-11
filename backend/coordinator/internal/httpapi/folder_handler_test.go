@@ -153,6 +153,27 @@ func (s *folderRpcMockSender) Send(msg protocol.Message) error {
 				Result: resRaw,
 			})
 		}(msg.TaskID)
+	} else if msg.Type == protocol.BatchMove {
+		go func(taskID string) {
+			res := protocol.BatchMoveResult{
+				SrcDrive:    "SSD",
+				DestDrive:   "SSD",
+				DestFolder:  "test/dest",
+				TotalItems:  2,
+				MovedItems:  2,
+				FailedItems: 0,
+				Items: []protocol.BatchMoveItemResult{
+					{Path: "test/sub1", Type: "folder", Moved: true, NewPath: "test/dest/sub1"},
+					{Path: "test/photo.jpg", Type: "picture", Moved: true, NewPath: "test/dest/photo.jpg"},
+				},
+			}
+			resRaw, _ := json.Marshal(res)
+			s.coordinator.ResolveRPC(taskID, protocol.Message{
+				Type:   protocol.BatchMove,
+				TaskID: taskID,
+				Result: resRaw,
+			})
+		}(msg.TaskID)
 	} else if msg.Type == protocol.FolderCopy {
 		go func(taskID string) {
 			res := protocol.FolderCopyResult{
@@ -612,5 +633,34 @@ func TestBatchDeleteSuccess(t *testing.T) {
 	}
 	if body.Data == nil || body.Data.DeletedItems != 2 {
 		t.Fatalf("expected 2 deleted items, got %+v", body.Data)
+	}
+}
+
+func TestBatchMoveSuccess(t *testing.T) {
+	coordinator := service.New(worker.NewRegistry(), task.NewRegistry(), scheduler.New(), 2)
+	sender := &folderRpcMockSender{coordinator: coordinator}
+	if err := coordinator.RegisterWorker("storage-worker-1", []protocol.Capability{protocol.DownloadFile}, sender); err != nil {
+		t.Fatal(err)
+	}
+
+	mux := http.NewServeMux()
+	Register(mux, coordinator)
+
+	payload := `{"src_drive":"SSD","dest_drive":"SSD","dest_folder":"test/dest","items":[{"path":"test/sub1","type":"folder"},{"path":"test/photo.jpg","type":"picture"}]}`
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/v1/move/batch", strings.NewReader(payload)))
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d: %s", response.Code, response.Body.String())
+	}
+
+	var body struct {
+		Message string                    `json:"message"`
+		Data    *protocol.BatchMoveResult `json:"data"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatalf("failed to parse JSON response: %v", err)
+	}
+	if body.Data == nil || body.Data.MovedItems != 2 {
+		t.Fatalf("expected 2 moved items, got %+v", body.Data)
 	}
 }
