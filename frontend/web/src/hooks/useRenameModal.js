@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import useLayout from './useLayout';
-import { renameFolderApi } from '../api/apiCoordinator';
+import { renameFolderApi } from '../api/api';
 import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
 
 /**

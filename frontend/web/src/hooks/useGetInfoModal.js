@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import useLayout from './useLayout';
-import { getFolderStatsApi } from '../api/apiCoordinator';
+import { getFolderStatsApi } from '../api/api';
 import { formatStorageBytes } from './useStorageDrives';
 
 /**

@@ -167,6 +167,7 @@ function dispatchFinderShortcuts({
   cutItem,
   copyFolders,
   copiedItems,
+  openDeleteFolder,
   isPasting,
   handlePaste,
   activeDrive,
@@ -211,6 +212,20 @@ function dispatchFinderShortcuts({
         } else {
           pasteSingleItem({ handlePaste, activeDrive, currentPath });
         }
+      }
+      return;
+    }
+
+    if ((e.key === 'Backspace' || e.key === 'Delete') && selectedKeys.size > 0) {
+      e.preventDefault();
+      const selectedItems = displayItems.filter((i) => selectedKeys.has(i.itemKey));
+      if (selectedItems.length > 1) {
+        openDeleteFolder?.({
+          items: selectedItems,
+          drive: activeDrive,
+        });
+      } else if (selectedItems.length === 1) {
+        openDeleteFolder?.(selectedItems[0]);
       }
     }
   } catch (err) {
@@ -264,6 +279,7 @@ function ContentsView() {
     cutItem,
     copyFolders,
     copiedItems = [],
+    openDeleteFolder,
   } = useLayout();
   const { isPasting, handlePaste } = usePasteItem();
   const containerRef = useRef(null);
@@ -420,6 +436,7 @@ function ContentsView() {
         cutItem,
         copyFolders,
         copiedItems,
+        openDeleteFolder,
         isPasting,
         handlePaste,
         activeDrive,
@@ -431,7 +448,7 @@ function ContentsView() {
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [displayItems, selectedKeys, copyItem, copyItems, copyFolders, cutItem, copiedItems, isPasting, handlePaste, activeDrive, currentPath]);
+  }, [displayItems, selectedKeys, copyItem, copyItems, copyFolders, cutItem, copiedItems, openDeleteFolder, isPasting, handlePaste, activeDrive, currentPath]);
 
   const handleItemContextMenu = useCallback((item, e) => {
     dispatchItemContextMenu({

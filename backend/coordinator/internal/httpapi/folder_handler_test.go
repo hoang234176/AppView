@@ -134,6 +134,25 @@ func (s *folderRpcMockSender) Send(msg protocol.Message) error {
 				Result: resRaw,
 			})
 		}(msg.TaskID)
+	} else if msg.Type == protocol.BatchDelete {
+		go func(taskID string) {
+			res := protocol.BatchDeleteResult{
+				Drive:        "SSD",
+				TotalItems:   2,
+				DeletedItems: 2,
+				FailedItems:  0,
+				Items: []protocol.BatchDeleteItemResult{
+					{Path: "test/sub1", Type: "folder", Deleted: true},
+					{Path: "test/photo.jpg", Type: "picture", Deleted: true},
+				},
+			}
+			resRaw, _ := json.Marshal(res)
+			s.coordinator.ResolveRPC(taskID, protocol.Message{
+				Type:   protocol.BatchDelete,
+				TaskID: taskID,
+				Result: resRaw,
+			})
+		}(msg.TaskID)
 	} else if msg.Type == protocol.FolderCopy {
 		go func(taskID string) {
 			res := protocol.FolderCopyResult{
@@ -564,5 +583,34 @@ func TestDeleteVideoSuccess(t *testing.T) {
 	mux.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/v1/video/delete?drive=SSD&path=test/video.mp4", nil))
 	if response.Code != http.StatusOK {
 		t.Fatalf("expected 200 OK, got %d: %s", response.Code, response.Body.String())
+	}
+}
+
+func TestBatchDeleteSuccess(t *testing.T) {
+	coordinator := service.New(worker.NewRegistry(), task.NewRegistry(), scheduler.New(), 2)
+	sender := &folderRpcMockSender{coordinator: coordinator}
+	if err := coordinator.RegisterWorker("storage-worker-1", []protocol.Capability{protocol.DownloadFile}, sender); err != nil {
+		t.Fatal(err)
+	}
+
+	mux := http.NewServeMux()
+	Register(mux, coordinator)
+
+	payload := `{"drive":"SSD","items":[{"path":"test/sub1","type":"folder"},{"path":"test/photo.jpg","type":"picture"}]}`
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/v1/delete/batch", strings.NewReader(payload)))
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d: %s", response.Code, response.Body.String())
+	}
+
+	var body struct {
+		Message string                      `json:"message"`
+		Data    *protocol.BatchDeleteResult `json:"data"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatalf("failed to parse JSON response: %v", err)
+	}
+	if body.Data == nil || body.Data.DeletedItems != 2 {
+		t.Fatalf("expected 2 deleted items, got %+v", body.Data)
 	}
 }

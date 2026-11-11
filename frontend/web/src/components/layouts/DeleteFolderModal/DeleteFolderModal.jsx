@@ -4,7 +4,7 @@ import Loading from '../../common/Loading/Loading';
 import './DeleteFolderModal.css';
 
 /**
- * Component hiển thị Modal xác nhận xóa thư mục (Delete Folder)
+ * Component hiển thị Modal xác nhận xóa thư mục / tệp hoặc xóa hàng loạt (Delete Modal)
  * Tuân thủ Quy tắc 10 (Pure presentational component), Quy tắc 11 (Zero blur/shadow), Quy tắc 14 (100% English) và Quy tắc 15 (No pointer)
  */
 function DeleteFolderModal() {
@@ -13,6 +13,8 @@ function DeleteFolderModal() {
     isDeleting,
     folderName,
     itemTypeLabel = 'Folder',
+    isBatch = false,
+    itemCount = 1,
     handleClose,
     handleDelete,
     handleKeyDown,
@@ -45,7 +47,15 @@ function DeleteFolderModal() {
             Delete {itemTypeLabel}
           </h2>
           <p id="delete-folder-dialog-desc" className="delete-folder-dialog__desc">
-            Are you sure you want to delete <span className="delete-folder-dialog__target-name">“{folderName}”</span>? This action cannot be undone.
+            {isBatch ? (
+              <>
+                Are you sure you want to delete these <span className="delete-folder-dialog__target-name">{itemCount} items</span>? This action cannot be undone.
+              </>
+            ) : (
+              <>
+                Are you sure you want to delete <span className="delete-folder-dialog__target-name">“{folderName}”</span>? This action cannot be undone.
+              </>
+            )}
           </p>
         </div>
 

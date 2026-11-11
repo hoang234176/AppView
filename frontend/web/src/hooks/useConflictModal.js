@@ -7,7 +7,7 @@ import {
   moveFolderApi,
   movePictureApi,
   moveVideoApi,
-} from '../api/apiCoordinator';
+} from '../api/api';
 
 /**
  * Phân giải API tương ứng với từng loại tệp và hành động

@@ -8,7 +8,7 @@ import {
   moveFolderApi,
   movePictureApi,
   moveVideoApi,
-} from '../api/apiCoordinator';
+} from '../api/api';
 import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
 
 /**

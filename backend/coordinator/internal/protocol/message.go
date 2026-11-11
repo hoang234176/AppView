@@ -36,6 +36,7 @@ const (
 	FolderCopy             MessageType = "folder.copy"
 	FolderMove             MessageType = "folder.move"
 	BatchCopy              MessageType = "batch.copy"
+	BatchDelete            MessageType = "batch.delete"
 	BatchJobProgressMessage MessageType = "batch_job_progress"
 	Error                  MessageType = "error"
 )
@@ -441,4 +442,29 @@ type BatchCopyResult struct {
 	Conflict     bool                  `json:"conflict,omitempty"`
 	ConflictItem string                `json:"conflict_item,omitempty"`
 	Items        []BatchCopyItemResult `json:"items"`
+}
+
+type BatchDeleteItem struct {
+	Path string `json:"path"`
+	Type string `json:"type,omitempty"` // "folder", "picture", "video", "file"
+}
+
+type BatchDeleteRequestPayload struct {
+	Drive string            `json:"drive"`
+	Items []BatchDeleteItem `json:"items"`
+}
+
+type BatchDeleteItemResult struct {
+	Path    string `json:"path"`
+	Type    string `json:"type"`
+	Deleted bool   `json:"deleted"`
+	Error   string `json:"error,omitempty"`
+}
+
+type BatchDeleteResult struct {
+	Drive        string                  `json:"drive"`
+	TotalItems   int                     `json:"total_items"`
+	DeletedItems int                     `json:"deleted_items"`
+	FailedItems  int                     `json:"failed_items"`
+	Items        []BatchDeleteItemResult `json:"items"`
 }

@@ -1,12 +1,12 @@
 import { useState, useCallback, useMemo } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import useLayout from './useLayout';
-import { deleteFolderApi, deletePictureApi, deleteVideoApi } from '../api/apiCoordinator';
+import { deleteFolderApi, deletePictureApi, deleteVideoApi, deleteBatchApi } from '../api/api';
 import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
 
 /**
  * Phân giải API xóa và nhãn hiển thị tương ứng theo loại mục tiêu
- * @param {string} type - 'folder' | 'picture' | 'video'
+ * @param {string} type - 'folder' | 'picture' | 'video' | 'batch'
  * @returns {{ typeLabel: string, deleteFn: Function }}
  */
 export function resolveDeleteItemConfig(type) {
@@ -16,15 +16,101 @@ export function resolveDeleteItemConfig(type) {
   if (type === 'video') {
     return { typeLabel: 'Video', deleteFn: deleteVideoApi };
   }
+  if (type === 'batch') {
+    return { typeLabel: 'Items', deleteFn: deleteBatchApi };
+  }
   return { typeLabel: 'Folder', deleteFn: deleteFolderApi };
 }
 
 /**
+ * Chuẩn hóa thông tin mục tiêu xóa (hỗ trợ cả xóa đơn mục lẫn xóa hàng loạt)
+ * Tuân thủ Quy tắc 16 (Formatting Helper)
+ */
+export function resolveDeleteTargetInfo({ deleteTarget, driveId, locationPath }) {
+  let drive = deleteTarget?.drive || driveId || '';
+  if (!drive) {
+    const pathParts = String(locationPath || '').split('/').filter(Boolean);
+    if (pathParts.length > 0 && pathParts[0] !== 'settings') {
+      if (pathParts[0] === 'drives' && pathParts.length > 1) {
+        drive = decodeURIComponent(pathParts[1]);
+      } else {
+        drive = decodeURIComponent(pathParts[0]);
+      }
+    }
+  }
+  if (drive === 'drive-1' || !drive) drive = 'HDD';
+  if (drive === 'drive-2') drive = 'SSD';
+
+  const isBatch = Boolean(deleteTarget?.items && Array.isArray(deleteTarget.items)) || Array.isArray(deleteTarget);
+
+  if (isBatch) {
+    const rawItems = Array.isArray(deleteTarget) ? deleteTarget : deleteTarget.items;
+    const items = (rawItems || [])
+      .map((it) => {
+        const cleanPath = String(it.path || it.srcPath || '').trim().replace(/^\/+|\/+$/g, '');
+        const itemName = it.name || (cleanPath ? cleanPath.split('/').pop() : '');
+        const itemType = it.type || 'folder';
+        return {
+          path: cleanPath,
+          name: itemName,
+          type: itemType,
+          drive: it.drive || drive,
+        };
+      })
+      .filter((it) => it.path && it.path !== '/' && it.path !== '.');
+
+    const count = items.length;
+    const label = count === 1 ? (items[0].name || '1 item') : `${count} items`;
+
+    return {
+      isBatch: true,
+      count,
+      items,
+      drive,
+      path: '',
+      name: label,
+      type: 'batch',
+    };
+  }
+
+  const rawPath = String(deleteTarget?.path || '').trim();
+  const cleanPath = rawPath.replace(/^\/+|\/+$/g, '');
+  const name = deleteTarget?.name || (cleanPath ? cleanPath.split('/').pop() : drive);
+  const type = deleteTarget?.type || 'folder';
+
+  return {
+    isBatch: false,
+    count: 1,
+    items: [{ path: cleanPath, name, type, drive }],
+    drive,
+    path: cleanPath,
+    name,
+    type,
+  };
+}
+
+/**
  * Kiểm tra tính hợp lệ của mục tiêu cần xóa (không cho phép xóa thư mục gốc)
- * @param {object} targetInfo
- * @returns {{ valid: boolean, error?: string }}
+ * Tuân thủ Quy tắc 16 (Validation Helper)
  */
 export function validateDeleteTarget(targetInfo) {
+  if (targetInfo.isBatch) {
+    if (!targetInfo.items || targetInfo.items.length === 0) {
+      return {
+        valid: false,
+        error: 'No valid items selected for deletion.',
+      };
+    }
+    const hasRoot = targetInfo.items.some((it) => !it.path || it.path === '/' || it.path === '.');
+    if (hasRoot) {
+      return {
+        valid: false,
+        error: 'Cannot delete root drive folder in batch items.',
+      };
+    }
+    return { valid: true };
+  }
+
   const { path, type } = targetInfo || {};
   const { typeLabel } = resolveDeleteItemConfig(type);
   if (!path || path === '/' || path === '.') {
@@ -37,15 +123,60 @@ export function validateDeleteTarget(targetInfo) {
 }
 
 /**
+ * Thực hiện gọi API xóa đơn mục hoặc xóa hàng loạt
+ * Tuân thủ Quy tắc 8 (try...catch...finally) và Quy tắc 16 (Execution Helper)
+ */
+export async function executeDeleteRequest({ host, port, targetInfo }) {
+  if (targetInfo.isBatch) {
+    const payload = {
+      drive: targetInfo.drive,
+      items: targetInfo.items.map((it) => ({
+        path: it.path,
+        type: it.type,
+      })),
+    };
+    return await deleteBatchApi(host, port, payload);
+  }
+
+  const { deleteFn } = resolveDeleteItemConfig(targetInfo.type);
+  return await deleteFn(host, port, {
+    drive: targetInfo.drive,
+    path: targetInfo.path,
+  });
+}
+
+/**
  * Phát các sự kiện giao diện và tính toán điều hướng Finder khi xóa thành công
- * @param {object} params
- * @param {object} params.targetInfo
- * @param {object} params.location
- * @param {Function} params.navigate
+ * Tuân thủ Quy tắc 16 (Dispatching Helper)
  */
 export function dispatchDeleteSuccessEvents({ targetInfo, location, navigate }) {
-  const { drive, path, name, type } = targetInfo;
+  if (targetInfo.isBatch) {
+    window.dispatchEvent(
+      new CustomEvent('items-deleted', {
+        detail: {
+          drive: targetInfo.drive,
+          items: targetInfo.items,
+          count: targetInfo.count,
+        },
+      })
+    );
+    window.dispatchEvent(new CustomEvent('refresh-tree'));
+    window.dispatchEvent(new CustomEvent('refresh-contents'));
 
+    const currentSearchParams = new URLSearchParams(location.search);
+    const currentNavPath = (currentSearchParams.get('path') || '').replace(/^\/+|\/+$/g, '');
+
+    const deletedCurrent = targetInfo.items.some(
+      (it) => it.type === 'folder' && (currentNavPath === it.path || currentNavPath.startsWith(`${it.path}/`))
+    );
+
+    if (deletedCurrent) {
+      navigate(`/drives/${encodeURIComponent(targetInfo.drive)}`, { replace: true });
+    }
+    return;
+  }
+
+  const { drive, path, name, type } = targetInfo;
   if (type === 'folder') {
     window.dispatchEvent(
       new CustomEvent('folder-deleted', {
@@ -54,7 +185,6 @@ export function dispatchDeleteSuccessEvents({ targetInfo, location, navigate }) 
     );
     window.dispatchEvent(new CustomEvent('refresh-tree'));
 
-    // Kiểm tra nếu người dùng đang đứng ở chính thư mục vừa xóa (hoặc thư mục con bên trong)
     const currentSearchParams = new URLSearchParams(location.search);
     const currentNavPath = (currentSearchParams.get('path') || '').replace(/^\/+|\/+$/g, '');
 
@@ -79,7 +209,7 @@ export function dispatchDeleteSuccessEvents({ targetInfo, location, navigate }) 
 }
 
 /**
- * Custom Hook quản lý dữ liệu, trạng thái và nghiệp vụ của DeleteFolderModal (Folder, Picture, Video)
+ * Custom Hook quản lý dữ liệu, trạng thái và nghiệp vụ của DeleteFolderModal (Folder, Picture, Video, Batch)
  * Tuân thủ Quy tắc 8, 9, 10, 14, 15 và 16 của frontend/web/AGENTS.md
  */
 export default function useDeleteFolderModal() {
@@ -109,33 +239,13 @@ export default function useDeleteFolderModal() {
     }
   }
 
-  // Xác định thông tin mục tiêu cần xóa
+  // Xác định thông tin mục tiêu cần xóa (đơn mục hoặc hàng loạt)
   const targetInfo = useMemo(() => {
-    let drive = deleteTarget?.drive || driveId || '';
-    if (!drive) {
-      const pathParts = location.pathname.split('/').filter(Boolean);
-      if (pathParts.length > 0 && pathParts[0] !== 'settings') {
-        if (pathParts[0] === 'drives' && pathParts.length > 1) {
-          drive = decodeURIComponent(pathParts[1]);
-        } else {
-          drive = decodeURIComponent(pathParts[0]);
-        }
-      }
-    }
-    if (drive === 'drive-1' || !drive) drive = 'HDD';
-    if (drive === 'drive-2') drive = 'SSD';
-
-    const rawPath = String(deleteTarget?.path || '').trim();
-    const cleanPath = rawPath.replace(/^\/+|\/+$/g, '');
-    const name = deleteTarget?.name || (cleanPath ? cleanPath.split('/').pop() : drive);
-    const type = deleteTarget?.type || 'folder';
-
-    return {
-      drive,
-      path: cleanPath,
-      name,
-      type,
-    };
+    return resolveDeleteTargetInfo({
+      deleteTarget,
+      driveId,
+      locationPath: location.pathname,
+    });
   }, [deleteTarget, driveId, location.pathname]);
 
   const handleClose = useCallback(() => {
@@ -144,7 +254,7 @@ export default function useDeleteFolderModal() {
     closeDeleteFolder();
   }, [isDeleting, closeDeleteFolder]);
 
-  // Xử lý xác nhận xóa mục (Folder / Picture / Video)
+  // Xử lý xác nhận xóa mục (Folder / Picture / Video / Batch Items)
   const handleDelete = useCallback(async () => {
     if (!hasServerConnection) {
       const msg = 'Lost connection to server.';
@@ -180,15 +290,12 @@ export default function useDeleteFolderModal() {
       return;
     }
 
-    const { typeLabel, deleteFn } = resolveDeleteItemConfig(targetInfo.type);
+    const { typeLabel } = resolveDeleteItemConfig(targetInfo.type);
     setIsDeleting(true);
     setError('');
 
     try {
-      const res = await deleteFn(host, port, {
-        drive: targetInfo.drive,
-        path: targetInfo.path,
-      });
+      const res = await executeDeleteRequest({ host, port, targetInfo });
 
       if (!res.ok) {
         const errorMsg = res.error || `Failed to delete ${typeLabel.toLowerCase()}.`;
@@ -201,10 +308,14 @@ export default function useDeleteFolderModal() {
         return;
       }
 
+      const successMessage = targetInfo.isBatch
+        ? `Successfully deleted ${targetInfo.count} item(s).`
+        : `${typeLabel} "${targetInfo.name}" was deleted successfully.`;
+
       triggerNotification({
         type: 'success',
         title: 'Deleted',
-        message: `${typeLabel} "${targetInfo.name}" was deleted successfully.`,
+        message: successMessage,
       });
 
       dispatchDeleteSuccessEvents({ targetInfo, location, navigate });
@@ -243,12 +354,20 @@ export default function useDeleteFolderModal() {
     [handleClose, handleDelete]
   );
 
-  const itemTypeLabel = targetInfo.type === 'picture' ? 'Picture' : targetInfo.type === 'video' ? 'Video' : 'Folder';
+  const itemTypeLabel = targetInfo.isBatch
+    ? `${targetInfo.count} Items`
+    : targetInfo.type === 'picture'
+      ? 'Picture'
+      : targetInfo.type === 'video'
+        ? 'Video'
+        : 'Folder';
 
   return {
     isOpen: isDeleteFolderOpen,
     isDeleting,
     error,
+    isBatch: targetInfo.isBatch,
+    itemCount: targetInfo.count,
     folderName: targetInfo.name,
     folderPath: targetInfo.path,
     folderDrive: targetInfo.drive,

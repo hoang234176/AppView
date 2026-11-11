@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import useLayout from './useLayout';
-import { getFolderContentsApi } from '../api/apiCoordinator';
+import { getFolderContentsApi } from '../api/api';
 import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
 
 // Custom Hook quản lý nội dung thư mục (folders, pictures, videos) từ Coordinator

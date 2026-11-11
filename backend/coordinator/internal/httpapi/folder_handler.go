@@ -190,6 +190,40 @@ func parseBatchCopyRequest(request *http.Request) (protocol.BatchCopyRequestPayl
 	return req, nil
 }
 
+func parseBatchDeleteRequest(request *http.Request) (protocol.BatchDeleteRequestPayload, error) {
+	var req protocol.BatchDeleteRequestPayload
+	if err := json.NewDecoder(request.Body).Decode(&req); err != nil {
+		return req, fmt.Errorf("invalid request payload")
+	}
+
+	if len(req.Items) == 0 {
+		return req, fmt.Errorf("items cannot be empty")
+	}
+
+	if req.Drive == "" {
+		req.Drive = "HDD"
+	}
+
+	validItems := make([]protocol.BatchDeleteItem, 0, len(req.Items))
+	for _, item := range req.Items {
+		item.Path = strings.TrimSpace(item.Path)
+		if item.Path == "" || item.Path == "/" || item.Path == "." {
+			continue
+		}
+		if item.Type == "" {
+			item.Type = "folder"
+		}
+		validItems = append(validItems, item)
+	}
+
+	if len(validItems) == 0 {
+		return req, fmt.Errorf("no valid items to delete")
+	}
+	req.Items = validItems
+
+	return req, nil
+}
+
 func parseItemMoveRequest(request *http.Request, defaultType string) (protocol.FolderMoveRequestPayload, error) {
 	var req protocol.FolderMoveRequestPayload
 	if err := json.NewDecoder(request.Body).Decode(&req); err != nil {
@@ -543,6 +577,42 @@ func (h *FolderHandler) CopyBatch(writer http.ResponseWriter, request *http.Requ
 
 	writeJSON(writer, http.StatusOK, map[string]any{
 		"message": "Items copied successfully",
+		"data":    res,
+	})
+}
+
+func (h *FolderHandler) BatchDelete(writer http.ResponseWriter, request *http.Request) {
+	defer func() {
+		if r := recover(); r != nil {
+			writeJSON(writer, http.StatusInternalServerError, map[string]string{
+				"error": fmt.Sprintf("Internal server error: %v", r),
+			})
+		}
+	}()
+
+	if request.Method != http.MethodPost && request.Method != http.MethodDelete {
+		writeJSON(writer, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		return
+	}
+
+	req, err := parseBatchDeleteRequest(request)
+	if err != nil {
+		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(request.Context(), 30*time.Second)
+	defer cancel()
+
+	res, err := h.coordinator.DeleteBatch(ctx, req)
+	if err != nil {
+		statusCode, errMsg := mapFolderServiceError(err)
+		writeJSON(writer, statusCode, map[string]string{"error": errMsg})
+		return
+	}
+
+	writeJSON(writer, http.StatusOK, map[string]any{
+		"message": "Batch delete completed successfully",
 		"data":    res,
 	})
 }

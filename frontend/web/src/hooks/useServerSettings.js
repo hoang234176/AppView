@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import useLayout from './useLayout';
-import { checkCoordinatorHealth } from '../api/apiCoordinator';
+import { checkCoordinatorHealth } from '../api/api';
 
 /**
  * Xác thực định dạng Host và Port máy chủ

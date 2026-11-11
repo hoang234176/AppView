@@ -5,7 +5,7 @@ import {
   updateCookiesApi,
   saveCookiesApi,
   DEFAULT_VERIFY_TIMEOUT_MS,
-} from '../api/apiCoordinator';
+} from '../api/api';
 import {
   SOCIAL_PLATFORMS,
   parseNetscapeCookies,

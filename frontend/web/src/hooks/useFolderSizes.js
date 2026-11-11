@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import useLayout from './useLayout';
-import { getFolderStatsApi } from '../api/apiCoordinator';
+import { getFolderStatsApi } from '../api/api';
 import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
 
 const MIN_DELAY_MS = 200;

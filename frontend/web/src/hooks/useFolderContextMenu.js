@@ -80,7 +80,14 @@ async function dispatchContextMenuAction({
       break;
 
     case 'delete':
-      openDeleteFolder?.(folder);
+      if (selectedItems && selectedItems.length > 1) {
+        openDeleteFolder?.({
+          items: selectedItems,
+          drive: folder.drive,
+        });
+      } else {
+        openDeleteFolder?.(folder);
+      }
       break;
 
     default:

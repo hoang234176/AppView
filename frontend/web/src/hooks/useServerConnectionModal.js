@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import useLayout from './useLayout';
-import { checkCoordinatorHealth } from '../api/apiCoordinator';
+import { checkCoordinatorHealth } from '../api/api';
 
 /**
  * Custom Hook quản lý logic kết nối server cho ServerConnectionModal

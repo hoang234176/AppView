@@ -133,7 +133,7 @@ func (s *Server) handleMessage(connection *Connection, currentWorkerID string, m
 		}
 		go s.handleWorkerSessionGet(currentWorkerID, message)
 		return "", nil
-	case protocol.FolderTreeGet, protocol.FolderContentsGet, protocol.FolderStatsGet, protocol.FolderCreate, protocol.FolderRename, protocol.FolderDelete, protocol.FolderCopy, protocol.FolderMove, protocol.BatchCopy:
+	case protocol.FolderTreeGet, protocol.FolderContentsGet, protocol.FolderStatsGet, protocol.FolderCreate, protocol.FolderRename, protocol.FolderDelete, protocol.FolderCopy, protocol.FolderMove, protocol.BatchCopy, protocol.BatchDelete:
 		if s.coordinator.ResolveRPC(message.TaskID, message) {
 			return "", nil
 		}

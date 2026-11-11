@@ -1189,3 +1189,26 @@ func (c *Coordinator) CopyBatch(ctx context.Context, req protocol.BatchCopyReque
 	}
 	return &res, nil
 }
+
+func (c *Coordinator) DeleteBatch(ctx context.Context, req protocol.BatchDeleteRequestPayload) (*protocol.BatchDeleteResult, error) {
+	storageWorker, ok := c.workers.AnyFor(string(protocol.DownloadFile))
+	if !ok {
+		return nil, fmt.Errorf("storage worker is unavailable")
+	}
+	payload := mustJSON(req)
+	resp, err := c.CallWorkerRPC(ctx, storageWorker.ID, protocol.Message{
+		Type:    protocol.BatchDelete,
+		Payload: payload,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if resp.Error != nil {
+		return nil, fmt.Errorf("%s: %s", resp.Error.Code, resp.Error.Message)
+	}
+	var res protocol.BatchDeleteResult
+	if err := json.Unmarshal(resp.Result, &res); err != nil {
+		return nil, fmt.Errorf("invalid response from storage worker: %w", err)
+	}
+	return &res, nil
+}
