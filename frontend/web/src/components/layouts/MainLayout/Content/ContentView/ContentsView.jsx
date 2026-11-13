@@ -471,6 +471,7 @@ function ContentsView() {
   const { isDragging, boxRef, handleMouseDown } = useDragSelect({
     containerRef,
     isSidebarResizing: isResizing,
+    selectedKeys,
     onSelectionChange: setSelectedKeys,
     onClearSelection: handleClearSelection,
   });
@@ -501,8 +502,8 @@ function ContentsView() {
     });
   };
 
-  const handleBackgroundClick = () => {
-    if (!isDragging) {
+  const handleBackgroundClick = (e) => {
+    if (!isDragging && !e?.metaKey && !e?.ctrlKey) {
       setSelectedKeys(new Set());
     }
   };

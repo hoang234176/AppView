@@ -3,7 +3,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 /**
  * Kiểm tra hai Set có cùng các phần tử hay không để tránh trigger re-render dư thừa.
  */
-function areSetsEqual(a, b) {
+export function areSetsEqual(a, b) {
   if (a === b) return true;
   if (!a || !b) return false;
   if (a.size !== b.size) return false;
@@ -14,17 +14,109 @@ function areSetsEqual(a, b) {
 }
 
 /**
+ * Tính toán tập hợp các item được chọn dựa trên vùng chọn hình chữ nhật và cờ toggle (Cmd/Ctrl).
+ * Nếu isToggle = true: đảo trạng thái chọn (XOR) của các item nằm trong khung chữ nhật so với trạng thái ban đầu.
+ * Nếu isToggle = false: chỉ chọn các item hiện đang giao cắt với khung chữ nhật.
+ */
+export function computeMarqueeSelection(initialKeys, intersectingKeys, isToggle) {
+  if (!isToggle) {
+    return intersectingKeys;
+  }
+  const result = new Set(initialKeys || []);
+  for (const key of intersectingKeys) {
+    if (result.has(key)) {
+      result.delete(key);
+    } else {
+      result.add(key);
+    }
+  }
+  return result;
+}
+
+/**
+ * Xác định danh sách key của các item giao cắt với khung marquee trong bộ nhớ RAM.
+ */
+export function findIntersectingItemKeys(cached, unclampedBox, currentScrollTop) {
+  if (!cached || !cached.items) return new Set();
+  const cachedScrollDelta = currentScrollTop - cached.initialScrollTop;
+  const intersectingKeys = new Set();
+  const items = cached.items;
+
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
+    const itemTop = item.initialTop - cachedScrollDelta;
+    const itemBottom = item.initialBottom - cachedScrollDelta;
+
+    const isIntersecting = !(
+      unclampedBox.right < item.left ||
+      unclampedBox.left > item.right ||
+      unclampedBox.bottom < itemTop ||
+      unclampedBox.top > itemBottom
+    );
+
+    if (isIntersecting) {
+      intersectingKeys.add(item.key);
+    }
+  }
+
+  return intersectingKeys;
+}
+
+/**
+ * Kiểm tra phần tử DOM kích hoạt mousedown có phải là phần tử tương tác cần bỏ qua kéo chọn hay không.
+ */
+export function isIgnoredDragTarget(target) {
+  if (!target) return false;
+  const isMediaPreviewOrName = Boolean(
+    target.closest(
+      '.media-card__name, .media-card__img, .folder-preview-icon, .media-card__folded-doc, .media-card__video-wrapper, .media-card__play-badge, .media-card__copy-progress'
+    )
+  );
+
+  return (
+    isMediaPreviewOrName ||
+    Boolean(
+      target.closest('button') ||
+      target.closest('a') ||
+      target.closest('input') ||
+      target.closest('.sidebar-resizer') ||
+      target.closest('.header-more-menu') ||
+      target.closest('.folder-context-menu')
+    )
+  );
+}
+
+/**
+ * Tính toán tốc độ cuộn tự động khi rê chuột gần mép trên hoặc dưới của khung nhìn.
+ */
+export function calculateAutoScrollSpeed(clientY, scrollRect, maxScroll, scrollTop) {
+  const EDGE_THRESHOLD = 48;
+  const distTop = clientY - scrollRect.top;
+  const distBottom = scrollRect.bottom - clientY;
+
+  if (distTop < EDGE_THRESHOLD && scrollTop > 0) {
+    return -Math.max(2, Math.min(18, Math.round((EDGE_THRESHOLD - distTop) / 2.5)));
+  }
+  if (distBottom < EDGE_THRESHOLD && scrollTop < maxScroll - 1) {
+    return Math.max(2, Math.min(18, Math.round((EDGE_THRESHOLD - distBottom) / 2.5)));
+  }
+  return 0;
+}
+
+/**
  * Custom Hook quản lý tính năng kéo chuột tạo khung vùng chọn nhiều mục (Drag-to-Select / Marquee)
  * Tối ưu hóa hiệu năng cao:
  * - Cache Bounding Rect vào RAM khi bắt đầu kéo, không gọi getBoundingClientRect() khi rê chuột (triệt tiêu Layout Thrashing).
  * - Cập nhật trực tiếp style của SelectionBox qua boxRef DOM (không re-render component cha ContentsView).
+ * - Hỗ trợ Cmd/Ctrl + kéo chuột: giữ nguyên lựa chọn trước đó và đảo trạng thái (XOR toggle) như macOS Finder.
  * - Chỉ gọi onSelectionChange khi tập hợp các mục được chọn thực sự thay đổi.
  * - Đồng bộ hóa vòng lặp tính toán và vẽ qua requestAnimationFrame.
- * - Tuân thủ Quy tắc 8 (try-catch-finally), Quy tắc 10, và quy tắc không thêm padding/margin.
+ * - Tuân thủ Quy tắc 8 (try-catch-finally), Quy tắc 16 (tách hàm con < 35 dòng), và quy tắc không thêm padding/margin.
  */
 export default function useDragSelect({
   containerRef,
   isSidebarResizing = false,
+  selectedKeys = new Set(),
   onSelectionChange,
   onClearSelection,
 }) {
@@ -35,6 +127,11 @@ export default function useDragSelect({
   useEffect(() => {
     callbacksRef.current = { onSelectionChange, onClearSelection };
   }, [onSelectionChange, onClearSelection]);
+
+  const selectedKeysRef = useRef(selectedKeys);
+  useEffect(() => {
+    selectedKeysRef.current = selectedKeys;
+  }, [selectedKeys]);
 
   const isSidebarResizingRef = useRef(isSidebarResizing);
   useEffect(() => {
@@ -49,6 +146,8 @@ export default function useDragSelect({
     currentClientX: 0,
     currentClientY: 0,
     initialScrollTop: 0,
+    isToggle: false,
+    initialSelectedKeys: new Set(),
   });
 
   const cachedItemsRef = useRef(null);
@@ -105,7 +204,6 @@ export default function useDragSelect({
       const currentScrollTop = scrollEl.scrollTop;
       const scrollDelta = currentScrollTop - state.initialScrollTop;
 
-      // Giới hạn 4 phía trong phạm vi hiển thị của main-content
       const clampedCurrentX = Math.max(mainRect.left, Math.min(state.currentClientX, mainRect.right));
       const clampedStartX = Math.max(mainRect.left, Math.min(state.startClientX, mainRect.right));
 
@@ -123,7 +221,6 @@ export default function useDragSelect({
       const width = Math.round(boxViewport.right - boxViewport.left);
       const height = Math.round(boxViewport.bottom - boxViewport.top);
 
-      // Cập nhật DOM trực tiếp qua boxRef (zero React re-renders)
       const boxEl = boxRef.current;
       if (boxEl) {
         if (width > 0 && height > 0) {
@@ -137,7 +234,6 @@ export default function useDragSelect({
         }
       }
 
-      // Khung chọn logic trong không gian hiển thị (kèm các item đã cuộn vượt mép trên/dưới)
       const unclampedBox = {
         left: Math.min(clampedStartX, clampedCurrentX),
         top: Math.min(effectiveAnchorY, state.currentClientY),
@@ -148,28 +244,13 @@ export default function useDragSelect({
       const cached = cachedItemsRef.current;
       if (!cached) return;
 
-      const cachedScrollDelta = currentScrollTop - cached.initialScrollTop;
-      const newSelected = new Set();
-      const items = cached.items;
+      const intersectingKeys = findIntersectingItemKeys(cached, unclampedBox, currentScrollTop);
+      const newSelected = computeMarqueeSelection(
+        state.initialSelectedKeys,
+        intersectingKeys,
+        state.isToggle
+      );
 
-      for (let i = 0; i < items.length; i += 1) {
-        const item = items[i];
-        const itemTop = item.initialTop - cachedScrollDelta;
-        const itemBottom = item.initialBottom - cachedScrollDelta;
-
-        const isIntersecting = !(
-          unclampedBox.right < item.left ||
-          unclampedBox.left > item.right ||
-          unclampedBox.bottom < itemTop ||
-          unclampedBox.top > itemBottom
-        );
-
-        if (isIntersecting) {
-          newSelected.add(item.key);
-        }
-      }
-
-      // Chỉ trigger re-render khi danh sách chọn thực sự thay đổi
       if (!areSetsEqual(prevSelectedRef.current, newSelected)) {
         prevSelectedRef.current = newSelected;
         if (callbacksRef.current.onSelectionChange) {
@@ -236,7 +317,6 @@ export default function useDragSelect({
         state.currentClientX = e.clientX;
         state.currentClientY = e.clientY;
 
-        // Phân biệt thao tác click đơn và thao tác kéo (vượt ngưỡng 5px)
         if (!state.hasExceededThreshold) {
           const dx = e.clientX - state.startClientX;
           const dy = e.clientY - state.startClientY;
@@ -250,28 +330,15 @@ export default function useDragSelect({
           }
         }
 
-        // Xác định khoảng cách tới mép trên/dưới của main-content để tính tốc độ cuộn
         const container = containerRef.current;
         const scrollEl = container?.closest('.main-content') || document.querySelector('.main-content');
         if (scrollEl) {
           const maxScroll = scrollEl.scrollHeight - scrollEl.clientHeight;
-          const canScroll = maxScroll > 4;
-
-          if (!canScroll) {
-            scrollSpeedRef.current = 0;
-          } else {
+          if (maxScroll > 4) {
             const scrollRect = scrollEl.getBoundingClientRect();
-            const EDGE_THRESHOLD = 48;
-            const distTop = e.clientY - scrollRect.top;
-            const distBottom = scrollRect.bottom - e.clientY;
-
-            if (distTop < EDGE_THRESHOLD && scrollEl.scrollTop > 0) {
-              scrollSpeedRef.current = -Math.max(2, Math.min(18, Math.round((EDGE_THRESHOLD - distTop) / 2.5)));
-            } else if (distBottom < EDGE_THRESHOLD && scrollEl.scrollTop < maxScroll - 1) {
-              scrollSpeedRef.current = Math.max(2, Math.min(18, Math.round((EDGE_THRESHOLD - distBottom) / 2.5)));
-            } else {
-              scrollSpeedRef.current = 0;
-            }
+            scrollSpeedRef.current = calculateAutoScrollSpeed(e.clientY, scrollRect, maxScroll, scrollEl.scrollTop);
+          } else {
+            scrollSpeedRef.current = 0;
           }
         }
       } catch (err) {
@@ -303,15 +370,13 @@ export default function useDragSelect({
         document.body.style.userSelect = '';
         setIsDragging(false);
 
-        // Nếu vừa kéo chọn xong, chặn sự kiện click phát sinh kế tiếp lên thẻ card
         if (hadDrag) {
           const preventClick = (clickEvent) => {
             clickEvent.stopPropagation();
             clickEvent.preventDefault();
           };
           window.addEventListener('click', preventClick, { capture: true, once: true });
-        } else if (callbacksRef.current.onClearSelection) {
-          // Nhả chuột mà chưa kéo (click đơn): nếu click ra ngoài thẻ card thì hủy chọn toàn bộ
+        } else if (!state.isToggle && callbacksRef.current.onClearSelection) {
           if (!e.target?.closest('.media-card')) {
             callbacksRef.current.onClearSelection();
           }
@@ -341,30 +406,14 @@ export default function useDragSelect({
     try {
       if (e.button !== 0) return;
       if (isSidebarResizingRef.current) return;
+      if (isIgnoredDragTarget(e.target)) return;
 
-      // Bỏ qua nếu click trực tiếp vào ảnh/icon hoặc tên file của MediaCard
-      const isMediaPreviewOrName = Boolean(
-        e.target.closest(
-          '.media-card__name, .media-card__img, .folder-preview-icon, .media-card__folded-doc, .media-card__video-wrapper, .media-card__play-badge, .media-card__copy-progress'
-        )
-      );
-
-      if (
-        isMediaPreviewOrName ||
-        e.target.closest('button') ||
-        e.target.closest('a') ||
-        e.target.closest('input') ||
-        e.target.closest('.sidebar-resizer') ||
-        e.target.closest('.header-more-menu') ||
-        e.target.closest('.folder-context-menu')
-      ) {
-        return;
-      }
-
+      const isToggle = Boolean(e.metaKey || e.ctrlKey);
+      const initialKeys = isToggle ? new Set(selectedKeysRef.current || []) : new Set();
       const container = containerRef.current;
       const scrollEl = container?.closest('.main-content') || document.querySelector('.main-content');
 
-      prevSelectedRef.current = new Set();
+      prevSelectedRef.current = new Set(initialKeys);
 
       dragStateRef.current = {
         isMouseDown: true,
@@ -374,6 +423,8 @@ export default function useDragSelect({
         currentClientX: e.clientX,
         currentClientY: e.clientY,
         initialScrollTop: scrollEl ? scrollEl.scrollTop : 0,
+        isToggle,
+        initialSelectedKeys: initialKeys,
       };
     } catch (err) {
       console.error('[useDragSelect] Error on mousedown:', err);
