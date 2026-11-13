@@ -1031,6 +1031,7 @@ async function postItemOperation(endpoint, actionName, host, port, payload = {},
         return {
           ok: false,
           isConflict: true,
+          conflictItem: json?.conflict_item || json?.data?.conflict_item || json?.data?.ConflictItem,
           conflictData: json?.data || json,
           error: json?.message || 'Item already exists in destination.',
         };

@@ -225,6 +225,11 @@ func GetRootFolderPath(c *fiber.Ctx) string {
 func ResolveDriveRoot(driveParam string) string {
 	driveParam = strings.TrimSpace(driveParam)
 	if driveParam != "" {
+		if strings.EqualFold(driveParam, "drive-1") {
+			driveParam = "HDD"
+		} else if strings.EqualFold(driveParam, "drive-2") {
+			driveParam = "SSD"
+		}
 		for _, d := range STORAGE_DRIVES {
 			if strings.EqualFold(d.ID, driveParam) || strings.EqualFold(d.Name, driveParam) {
 				if strings.EqualFold(d.ID, "HDD") && DEFAULT_ROOT_PATH != "" {

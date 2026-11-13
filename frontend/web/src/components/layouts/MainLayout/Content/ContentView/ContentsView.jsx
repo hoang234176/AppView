@@ -294,7 +294,7 @@ function ContentsView() {
   const queryParams = new URLSearchParams(location.search);
   const currentPath = queryParams.get('path') || '';
 
-  const activeDrive = driveId || 'SSD';
+  const activeDrive = normalizeDriveName(driveId);
   const {
     folders: rawFolders,
     pictures,

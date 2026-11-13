@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import useLayout from './useLayout';
 import {
   copyFolderApi,
@@ -116,6 +116,95 @@ function handleBatchPasteSuccess({
 }
 
 /**
+ * Chuẩn hóa định danh ổ đĩa
+ */
+function normalizeDriveName(drive) {
+  if (!drive) return 'SSD';
+  const s = String(drive).trim().toUpperCase();
+  if (s === 'DRIVE-1') return 'HDD';
+  if (s === 'DRIVE-2') return 'SSD';
+  return s;
+}
+
+/**
+ * Phân tích phần tử bị xung đột và trích xuất danh sách các mục còn lại trong hàng đợi
+ * Tuân thủ Quy tắc 16 (Small Single-Purpose Helper)
+ */
+function findConflictingItemAndRemaining(copiedItems, conflictName) {
+  if (!Array.isArray(copiedItems) || copiedItems.length === 0) {
+    return { matchedItem: null, remainingItems: [] };
+  }
+  if (!conflictName) {
+    return { matchedItem: copiedItems[0], remainingItems: copiedItems.slice(1) };
+  }
+  const cleanConflict = String(conflictName).trim().toLowerCase();
+  const matchedIndex = copiedItems.findIndex((item) => {
+    const itemPath = String(item?.path || item?.srcPath || '').trim().toLowerCase();
+    const itemName = String(item?.name || itemPath.split('/').filter(Boolean).pop() || '').trim().toLowerCase();
+    return (
+      itemName === cleanConflict ||
+      itemPath === cleanConflict ||
+      itemPath.endsWith('/' + cleanConflict)
+    );
+  });
+
+  if (matchedIndex === -1) {
+    return { matchedItem: copiedItems[0], remainingItems: copiedItems.slice(1) };
+  }
+
+  return {
+    matchedItem: copiedItems[matchedIndex],
+    remainingItems: copiedItems.slice(matchedIndex + 1),
+  };
+}
+
+/**
+ * Suy đoán loại tệp (folder, picture, video)
+ */
+function inferItemType(item, fallbackName) {
+  if (item?.type && item.type !== 'file') {
+    return item.type;
+  }
+  const name = String(item?.name || fallbackName || '').toLowerCase();
+  if (name.match(/\.(jpg|jpeg|png|gif|webp|bmp|heic|svg)$/i)) {
+    return 'picture';
+  }
+  if (name.match(/\.(mp4|mkv|mov|avi|webm|flv|wmv)$/i)) {
+    return 'video';
+  }
+  return item?.type || 'folder';
+}
+
+/**
+ * Điều phối sự kiện mở Conflict Modal cho tác vụ dán hàng loạt
+ * Tuân thủ Quy tắc 16 (Single-Purpose Dispatcher)
+ */
+function dispatchBatchConflictEvent({ res, copiedItems, srcDrive, targetDestDrive, targetDestPath, isCut }) {
+  const conflictName = res.conflictItem || res.conflictData?.conflict_item || res.conflictData?.ConflictItem || '';
+  const { matchedItem, remainingItems } = findConflictingItemAndRemaining(copiedItems, conflictName);
+
+  const matchedPath = String(matchedItem?.path || matchedItem?.srcPath || conflictName).trim();
+  const matchedName = matchedItem?.name || conflictName || matchedPath.split('/').filter(Boolean).pop() || 'Item';
+  const matchedType = inferItemType(matchedItem, matchedName);
+  const matchedDrive = normalizeDriveName(matchedItem?.drive || srcDrive);
+
+  window.dispatchEvent(
+    new CustomEvent('open-conflict-modal', {
+      detail: {
+        name: matchedName,
+        type: matchedType,
+        srcDrive: matchedDrive,
+        srcPath: matchedPath,
+        destDrive: normalizeDriveName(targetDestDrive),
+        destPath: targetDestPath,
+        mode: isCut ? 'cut' : 'copy',
+        remainingItems,
+      },
+    })
+  );
+}
+
+/**
  * Thực hiện dán hoặc di chuyển hàng loạt mục qua API
  * Tuân thủ Quy tắc 8 (try...catch...finally) và Quy tắc 16 (Function Decomposition & Extensibility)
  */
@@ -130,8 +219,10 @@ async function executeBatchPasteAction({
   triggerNotification,
 }) {
   const isCut = copiedItems.some((item) => item?.mode === 'cut');
+  const normSrcDrive = normalizeDriveName(srcDrive);
+  const normDestDrive = normalizeDriveName(targetDestDrive);
 
-  if (isCut && !validateBatchMoveConstraints({ copiedItems, srcDrive, targetDestDrive, targetDestPath, triggerNotification })) {
+  if (isCut && !validateBatchMoveConstraints({ copiedItems, srcDrive: normSrcDrive, targetDestDrive: normDestDrive, targetDestPath, triggerNotification })) {
     return false;
   }
 
@@ -139,32 +230,28 @@ async function executeBatchPasteAction({
     const batchPayload = {
       items: copiedItems.map((item) => ({
         path: String(item?.path || item?.srcPath || '').trim(),
-        type: item?.type || 'folder',
+        type: inferItemType(item, item?.path || item?.srcPath),
+        resolution: item?.resolution || '',
       })),
-      src_drive: srcDrive,
-      dest_drive: targetDestDrive,
+      src_drive: normSrcDrive,
+      dest_drive: normDestDrive,
       dest_path: targetDestPath,
       dest_folder: targetDestPath,
+      resolution: copiedItems[0]?.resolution || '',
     };
 
     const res = await dispatchBatchOperationApi(host, port, batchPayload, isCut);
 
     if (!res.ok) {
       if (res.isConflict) {
-        const conflictItem = res.conflictItem || 'Item';
-        window.dispatchEvent(
-          new CustomEvent('open-conflict-modal', {
-            detail: {
-              name: conflictItem,
-              type: 'folder',
-              srcDrive,
-              srcPath: conflictItem,
-              destDrive: targetDestDrive,
-              destPath: targetDestPath,
-              mode: isCut ? 'cut' : 'copy',
-            },
-          })
-        );
+        dispatchBatchConflictEvent({
+          res,
+          copiedItems,
+          srcDrive: normSrcDrive,
+          targetDestDrive: normDestDrive,
+          targetDestPath,
+          isCut,
+        });
         return false;
       }
 
@@ -238,14 +325,16 @@ async function executeSingleItemPasteAction({
   triggerNotification,
 }) {
   const itemName = copiedItem.name || (srcPath ? srcPath.split('/').filter(Boolean).pop() : 'Untitled');
-  const itemType = copiedItem.type || 'folder';
+  const itemType = inferItemType(copiedItem, itemName);
   const isCut = copiedItem.mode === 'cut';
+  const normSrcDrive = normalizeDriveName(srcDrive);
+  const normDestDrive = normalizeDriveName(targetDestDrive);
 
   if (isCut) {
     const cleanSrc = srcPath.replace(/^\/+|\/+$/g, '');
     const srcParent = cleanSrc.includes('/') ? cleanSrc.substring(0, cleanSrc.lastIndexOf('/')) : '';
     const cleanDest = targetDestPath.replace(/^\/+|\/+$/g, '');
-    if (srcDrive.toLowerCase() === targetDestDrive.toLowerCase() && srcParent === cleanDest) {
+    if (normSrcDrive.toLowerCase() === normDestDrive.toLowerCase() && srcParent === cleanDest) {
       triggerNotification({
         type: 'warning',
         title: 'Same Location',
@@ -257,9 +346,9 @@ async function executeSingleItemPasteAction({
 
   try {
     const payload = {
-      src_drive: srcDrive,
+      src_drive: normSrcDrive,
       src_path: srcPath,
-      dest_drive: targetDestDrive,
+      dest_drive: normDestDrive,
       dest_path: targetDestPath,
       type: itemType,
     };
@@ -273,9 +362,9 @@ async function executeSingleItemPasteAction({
             detail: {
               name: itemName,
               type: itemType,
-              srcDrive,
+              srcDrive: normSrcDrive,
               srcPath,
-              destDrive: targetDestDrive,
+              destDrive: normDestDrive,
               destPath: targetDestPath,
               mode: isCut ? 'cut' : 'copy',
             },
@@ -354,11 +443,13 @@ export default function usePasteItem() {
 
   const handlePaste = useCallback(
     async (destDrive, destPath) => {
-      const srcPath = String(copiedItem?.path || copiedItem?.srcPath || '').trim();
-      const srcDrive = String(copiedItem?.drive || copiedItem?.srcDrive || 'HDD').trim();
+      const activeCopied = copiedItem || (Array.isArray(copiedItems) && copiedItems.length > 0 ? copiedItems[0] : null);
+      const srcPath = String(activeCopied?.path || activeCopied?.srcPath || '').trim();
+      const rawSrc = activeCopied?.drive || activeCopied?.srcDrive || (copiedItems[0]?.drive) || 'HDD';
+      const srcDrive = normalizeDriveName(rawSrc);
       const hasMultiple = Array.isArray(copiedItems) && copiedItems.length > 1;
 
-      if (!hasMultiple && (!copiedItem || !srcPath)) {
+      if (!hasMultiple && (!activeCopied || !srcPath)) {
         triggerNotification({
           type: 'warning',
           title: 'No Item in Clipboard',
@@ -386,7 +477,7 @@ export default function usePasteItem() {
         return false;
       }
 
-      const targetDestDrive = String(destDrive || srcDrive || 'HDD').trim();
+      const targetDestDrive = normalizeDriveName(destDrive || srcDrive || 'HDD');
       const targetDestPath = String(destPath || '').trim();
 
       setIsPasting(true);
@@ -407,7 +498,7 @@ export default function usePasteItem() {
         return await executeSingleItemPasteAction({
           host,
           port,
-          copiedItem,
+          copiedItem: activeCopied,
           srcDrive,
           srcPath,
           targetDestDrive,
@@ -421,6 +512,42 @@ export default function usePasteItem() {
     },
     [copiedItem, copiedItems, clearCopiedItem, hasServerConnection, serverConfig, triggerNotification]
   );
+
+  // Lắng nghe sự kiện tiếp tục dán các mục còn lại trong hàng đợi sau khi giải quyết xung đột
+  useEffect(() => {
+    const handleResumeBatchPaste = async (e) => {
+      const { items, destDrive, destPath, isCut, autoResolution } = e.detail || {};
+      if (!Array.isArray(items) || items.length === 0) return;
+
+      const { host, port } = resolveCoordinatorHostPort(serverConfig);
+      if (!host || !port) return;
+
+      const targetDestDrive = normalizeDriveName(destDrive || 'SSD');
+      const targetDestPath = String(destPath || '').trim();
+
+      const itemsToProcess = items.map((it) => ({
+        ...it,
+        mode: isCut ? 'cut' : (it.mode || 'copy'),
+        resolution: autoResolution || it.resolution || '',
+      }));
+
+      await executeBatchPasteAction({
+        host,
+        port,
+        copiedItems: itemsToProcess,
+        srcDrive: itemsToProcess[0]?.drive || 'HDD',
+        targetDestDrive,
+        targetDestPath,
+        clearCopiedItem,
+        triggerNotification,
+      });
+    };
+
+    window.addEventListener('resume-batch-paste', handleResumeBatchPaste);
+    return () => {
+      window.removeEventListener('resume-batch-paste', handleResumeBatchPaste);
+    };
+  }, [serverConfig, clearCopiedItem, triggerNotification]);
 
   const copiedCount = Array.isArray(copiedItems) && copiedItems.length > 0 ? copiedItems.length : (copiedItem ? 1 : 0);
 

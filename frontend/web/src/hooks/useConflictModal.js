@@ -95,6 +95,44 @@ function dispatchConflictSuccess(isCut, clearCopiedItem) {
 }
 
 /**
+ * Điều phối sự kiện sau khi giải quyết xung đột thành công
+ * Hỗ trợ tiếp tục dán các mục còn lại trong hàng đợi (Batch continuation)
+ * Tuân thủ Quy tắc 16 (Single-Purpose Dispatcher)
+ */
+function handleConflictResolutionSuccess({
+  isCut,
+  clearCopiedItem,
+  conflictData,
+  resolution,
+  triggerNotification,
+}) {
+  const remainingItems = Array.isArray(conflictData.remainingItems) ? conflictData.remainingItems : [];
+
+  if (remainingItems.length > 0) {
+    window.dispatchEvent(new CustomEvent('refresh-contents'));
+
+    window.dispatchEvent(
+      new CustomEvent('resume-batch-paste', {
+        detail: {
+          items: remainingItems,
+          destDrive: conflictData.destDrive,
+          destPath: conflictData.destPath,
+          isCut,
+          autoResolution: resolution === 'replace' ? 'replace' : '',
+        },
+      })
+    );
+  } else {
+    dispatchConflictSuccess(isCut, clearCopiedItem);
+    triggerNotification?.({
+      type: 'success',
+      title: isCut ? 'Move Completed' : 'Paste Completed',
+      message: isCut ? 'Item moved successfully.' : 'Item pasted successfully.',
+    });
+  }
+}
+
+/**
  * Điều phối thực hiện hành động giải quyết xung đột (Replace All / Merge / Keep Both)
  * Tuân thủ Quy tắc 8 (try...catch...finally) và Quy tắc 16 (Function Decomposition & Extensibility)
  */
@@ -136,7 +174,13 @@ async function executeConflictResolutionAction({
         message: res.error || `Failed to ${resolution} item.`,
       });
     } else {
-      dispatchConflictSuccess(isCut, clearCopiedItem);
+      handleConflictResolutionSuccess({
+        isCut,
+        clearCopiedItem,
+        conflictData,
+        resolution,
+        triggerNotification,
+      });
     }
   } catch (err) {
     triggerNotification?.({
@@ -165,6 +209,7 @@ export default function useConflictModal() {
     destDrive: 'HDD',
     destPath: '',
     mode: 'copy',
+    remainingItems: [],
   });
 
   const handleOpen = useCallback((data = {}) => {
@@ -176,12 +221,14 @@ export default function useConflictModal() {
       destDrive: data.destDrive || 'HDD',
       destPath: data.destPath || '',
       mode: data.mode || 'copy',
+      remainingItems: Array.isArray(data.remainingItems) ? data.remainingItems : [],
     });
     setIsOpen(true);
   }, []);
 
   const handleClose = useCallback(() => {
     setIsOpen(false);
+    window.dispatchEvent(new CustomEvent('refresh-contents'));
   }, []);
 
   // Kiểm tra xem có đang thao tác trong cùng một thư mục cha không (dán tại chỗ)
