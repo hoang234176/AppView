@@ -1,26 +1,8 @@
 import { useState, useCallback, useMemo } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import useLayout from './useLayout';
-import { deleteFolderApi, deletePictureApi, deleteVideoApi, deleteBatchApi } from '../api/api';
 import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
-
-/**
- * Phân giải API xóa và nhãn hiển thị tương ứng theo loại mục tiêu
- * @param {string} type - 'folder' | 'picture' | 'video' | 'batch'
- * @returns {{ typeLabel: string, deleteFn: Function }}
- */
-export function resolveDeleteItemConfig(type) {
-  if (type === 'picture') {
-    return { typeLabel: 'Picture', deleteFn: deletePictureApi };
-  }
-  if (type === 'video') {
-    return { typeLabel: 'Video', deleteFn: deleteVideoApi };
-  }
-  if (type === 'batch') {
-    return { typeLabel: 'Items', deleteFn: deleteBatchApi };
-  }
-  return { typeLabel: 'Folder', deleteFn: deleteFolderApi };
-}
+import { resolveDeleteItemConfig, executeDeleteRequest } from '../services/itemActionService';
 
 /**
  * Chuẩn hóa thông tin mục tiêu xóa (hỗ trợ cả xóa đơn mục lẫn xóa hàng loạt)
@@ -120,38 +102,6 @@ export function validateDeleteTarget(targetInfo) {
     };
   }
   return { valid: true };
-}
-
-/**
- * Thực hiện gọi API xóa đơn mục hoặc xóa hàng loạt
- * Tuân thủ Quy tắc 8 (try...catch...finally) và Quy tắc 16 (Execution Helper)
- */
-export async function executeDeleteRequest({ host, port, targetInfo }) {
-  try {
-    if (targetInfo.isBatch) {
-      const payload = {
-        drive: targetInfo.drive,
-        items: targetInfo.items.map((it) => ({
-          path: it.path,
-          type: it.type,
-        })),
-      };
-      return await deleteBatchApi(host, port, payload);
-    }
-
-    const { deleteFn } = resolveDeleteItemConfig(targetInfo.type);
-    return await deleteFn(host, port, {
-      drive: targetInfo.drive,
-      path: targetInfo.path,
-    });
-  } catch (err) {
-    return {
-      ok: false,
-      error: err.message || 'Error executing delete request.',
-    };
-  } finally {
-    // Hoàn tất chu kỳ gọi API xóa
-  }
 }
 
 /**

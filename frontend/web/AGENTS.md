@@ -118,7 +118,10 @@
   - Bắt buộc kiểm tra và loại bỏ hoàn toàn các hàm không gọi, biến không dùng, import thư viện thừa (`no-unused-vars`) và các class/thuộc tính CSS rác không còn sử dụng.
   - Trước khi kết thúc bất kỳ thay đổi nào trên web, **bắt buộc chạy `npm run lint`** để quét sạch toàn bộ lỗi tham chiếu biến trước khi khởi tạo (TDZ/ReferenceError), lỗi React Hooks và mã rác, đảm bảo kết quả linting trả về 0 errors và 0 warnings.
 - **Không lưu trữ dữ liệu Mock rác trong mã nguồn**: Tuyệt đối không để lại các biến, hằng số mock rỗng (như `SAMPLE_MOCK_COOKIES`) hay dữ liệu giả lập không còn sử dụng trong mã nguồn production.
-- **Tập trung hóa cổng giao tiếp API**: Toàn bộ các API calls và hằng số endpoint của Coordinator được quản lý tập trung và duy nhất tại `src/api/api.js`. Không tạo các file proxy/re-export dư thừa (như `apiCoordinator.js`).
+- **Tập trung hóa cổng giao tiếp API & Phân rã Domain (Single Source of Truth & Modular API)**:
+  - `src/api/api.js` là nơi lưu trữ tập trung duy nhất toàn bộ các biến cấu hình API (Endpoints, HTTP Methods, Default Timeouts) và đóng vai trò gateway re-export.
+  - Toàn bộ các hàm xử lý API được phân tách thành các module chuyên biệt theo từng chức năng (`serverApi.js`, `cookieApi.js`, `folderApi.js`, `itemActionApi.js`, `mediaApi.js`).
+  - Các file chức năng lấy biến cấu hình API thông qua import từ `./api.js` thay vì tự khai báo riêng lẻ. Không tạo các file proxy/re-export dư thừa (như `apiCoordinator.js`).
 - **Không giữ các file CSS rỗng**: Mọi file `.css` phải gắn liền với component đang hoạt động và có nội dung styling thực tế. Không để lại các file stylesheet rỗng (chỉ chứa comment) trong ứng dụng.
 - **Icon thuần khiết**: 100% icon bắt buộc là component tách biệt trong `src/assets/icons/`, tái sử dụng tối đa các icon đã có (như `XCloseIcon`), nghiêm cấm viết thẻ `<svg>` inline trong JSX.
 
@@ -141,4 +144,21 @@
   - Phải tách biệt rõ ràng theo từng domain chức năng riêng biệt (`folderShortcuts.js`, `pictureShortcuts.js`, `videoShortcuts.js`, `selectionShortcuts.js`). Khi mở rộng sang tính năng của loại tệp mới (ảnh/video), mã nguồn của thư mục phải được giữ nguyên vẹn 100%, không bị ảnh hưởng hay sửa đổi ngoài ý muốn (Open-Closed Principle).
 - **Tái sử dụng tối đa qua Pure Helpers / Dedicated Services**:
   - Mọi luồng lặp tuần tự (batch processing), xử lý xung đột, gửi API Coordinator hoặc refresh giao diện phải được trích xuất thành các function độc lập, có tham số rõ ràng và tái sử dụng được ở nhiều ngữ cảnh (Hooks, Contexts, Shortcuts, Context Menus).
+  - Toàn bộ kết nối WebSocket thời gian thực tới Coordinator (`/ws/events`) phải được quản lý tập trung và duy nhất qua Singleton `eventsService.js` trong `src/services/`. Nghiêm cấm các Hooks tự mở kết nối `new WebSocket()` riêng lẻ gây lãng phí tài nguyên và phân mảnh sự kiện.
   - Toàn bộ các hàm tái sử dụng bất đồng bộ bắt buộc tuân thủ cấu trúc `try...catch...finally` (Quy tắc 8).
+
+## 17. Quy tắc Tầng Dịch Vụ Nghiệp Vụ (Headless Service & 4-Tier Architecture Invariant)
+- **Tuyệt đối cấm dùng React Hooks & JSX trong `src/services/` (100% Headless & Pure JS)**:
+  - Toàn bộ các module trong `src/services/` bắt buộc là JavaScript thuần (Pure JS).
+  - Nghiêm cấm import React, React Hooks (`useState`, `useEffect`, `useCallback`, `useRef`, v.v.) hay viết bất kỳ thẻ JSX nào bên trong `src/services/`.
+  - Tầng Service phải độc lập hoàn toàn với vòng đời UI của React để đảm bảo khả năng kiểm thử đơn vị (Unit Test) tốc độ cao, khả năng chạy trong background WebWorker hoặc tái sử dụng trên môi trường Desktop (Tauri/Electron) mà không phụ thuộc vào React DOM.
+- **Ranh giới phân định 4 tầng kiến trúc (Clear 4-Tier Separation of Concerns)**:
+  - **Tầng API (`src/api/`)**: Đóng vai trò cổng giao tiếp mạng thuần túy (Network I/O). Chỉ gửi request (Fetch) và nhận raw data về. Không chứa logic nghiệp vụ, không biến đổi dữ liệu hay lọc dữ liệu.
+  - **Tầng Service (`src/services/`)**: Đóng vai trò bộ não nghiệp vụ (Business Service Layer). Nhận raw data từ `api/`, thực hiện validate, chuẩn hóa cấu trúc dữ liệu (data transformation), tính toán thuật toán, phân loại xung đột (conflict checking), và quản lý WebSocket Singleton (`eventsService.js`).
+  - **Tầng Hook (`src/hooks/`)**: Đóng vai trò cầu nối với giao diện (UI State & Lifecycle Layer). Gọi `services/`, lưu dữ liệu đã xử lý vào React State (`useState`), quản lý cờ trạng thái loading/error, và đăng ký/hủy lắng nghe sự kiện từ Service.
+  - **Tầng Presentation (`src/components/` - JSX)**: Đóng vai trò hiển thị thuần túy. Chỉ gọi hooks để nhận state và handlers để render giao diện, không chứa bất kỳ logic tính toán nghiệp vụ hay gọi API trực tiếp.
+- **Chuẩn hóa hợp đồng dữ liệu trả về (Standardized Result Contract)**:
+  - Mọi hàm bất đồng bộ trong `src/services/` bắt buộc tuân thủ cấu trúc `try...catch...finally` (Quy tắc 8).
+  - Luôn trả về kết quả chuẩn hóa dạng object: `{ ok: boolean, data?: any, error?: string }` (100% Tiếng Anh chuẩn theo Quy tắc 14), tuyệt đối không để lọt lỗi unhandled rejection làm crash ứng dụng.
+- **WebSocket Singleton Invariant**:
+  - Mọi kết nối thời gian thực tới Coordinator (`/ws/events`) bắt buộc được quản lý duy nhất qua Singleton `eventsService.js`. Nghiêm cấm các Hooks hoặc Component tự mở thêm kết nối `new WebSocket()` riêng lẻ.

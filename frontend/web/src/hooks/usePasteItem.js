@@ -1,69 +1,11 @@
 import { useState, useCallback, useEffect } from 'react';
 import useLayout from './useLayout';
-import {
-  copyFolderApi,
-  copyPictureApi,
-  copyVideoApi,
-  copyBatchApi,
-  moveFolderApi,
-  movePictureApi,
-  moveVideoApi,
-  moveBatchApi,
-} from '../api/api';
 import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
-
-/**
- * Kiểm tra các ràng buộc vị trí khi di chuyển hàng loạt (chặn di chuyển vào chính nó hoặc cùng thư mục cha)
- */
-function validateBatchMoveConstraints({ copiedItems, srcDrive, targetDestDrive, targetDestPath, triggerNotification }) {
-  if (srcDrive.toLowerCase() !== targetDestDrive.toLowerCase()) {
-    return true;
-  }
-  const cleanDest = targetDestPath.replace(/^\/+|\/+$/g, '');
-
-  for (const item of copiedItems) {
-    const itemPath = String(item?.path || item?.srcPath || '').trim().replace(/^\/+|\/+$/g, '');
-    const itemParent = itemPath.includes('/') ? itemPath.substring(0, itemPath.lastIndexOf('/')) : '';
-
-    if (itemParent === cleanDest) {
-      triggerNotification({
-        type: 'warning',
-        title: 'Same Location',
-        message: 'Source and destination are the same.',
-      });
-      return false;
-    }
-
-    if (item?.type === 'folder' && (cleanDest === itemPath || cleanDest.startsWith(itemPath + '/'))) {
-      triggerNotification({
-        type: 'warning',
-        title: 'Circular Move',
-        message: 'Cannot move a folder into itself or its subfolder.',
-      });
-      return false;
-    }
-  }
-  return true;
-}
-
-/**
- * Điều phối gọi API tương ứng cho hành động batch (move hoặc copy)
- */
-async function dispatchBatchOperationApi(host, port, batchPayload, isCut) {
-  try {
-    if (isCut) {
-      return await moveBatchApi(host, port, batchPayload);
-    }
-    return await copyBatchApi(host, port, batchPayload);
-  } catch (err) {
-    return {
-      ok: false,
-      error: err.message || 'Error communicating with server.',
-    };
-  } finally {
-    // Hoàn tất chu kỳ dispatch batch API
-  }
-}
+import {
+  executeSingleItemOperation,
+  executeBatchItemOperation,
+  validateBatchMoveConstraints,
+} from '../services/itemActionService';
 
 /**
  * Xử lý sự kiện thành công sau khi batch paste hoặc batch move hoàn tất
@@ -222,8 +164,21 @@ async function executeBatchPasteAction({
   const normSrcDrive = normalizeDriveName(srcDrive);
   const normDestDrive = normalizeDriveName(targetDestDrive);
 
-  if (isCut && !validateBatchMoveConstraints({ copiedItems, srcDrive: normSrcDrive, targetDestDrive: normDestDrive, targetDestPath, triggerNotification })) {
-    return false;
+  if (isCut) {
+    const moveCheck = validateBatchMoveConstraints({
+      copiedItems,
+      srcDrive: normSrcDrive,
+      targetDestDrive: normDestDrive,
+      targetDestPath,
+    });
+    if (!moveCheck.valid) {
+      triggerNotification({
+        type: 'warning',
+        title: moveCheck.warningTitle,
+        message: moveCheck.warningMessage,
+      });
+      return false;
+    }
   }
 
   try {
@@ -240,7 +195,7 @@ async function executeBatchPasteAction({
       resolution: copiedItems[0]?.resolution || '',
     };
 
-    const res = await dispatchBatchOperationApi(host, port, batchPayload, isCut);
+    const res = await executeBatchItemOperation(host, port, { isCut, batchPayload });
 
     if (!res.ok) {
       if (res.isConflict) {
@@ -282,30 +237,6 @@ async function executeBatchPasteAction({
     return false;
   } finally {
     // Hoàn tất chu kỳ gọi batch paste/move API
-  }
-}
-
-/**
- * Điều phối gọi API tương ứng với từng loại tệp (ảnh, video, thư mục) và hành động (cut/copy)
- * Tuân thủ Quy tắc 8 (try...catch...finally) và Quy tắc 16 (Small Single-Purpose Functions)
- */
-async function dispatchSingleItemApi(host, port, payload, isCut, itemType) {
-  try {
-    if (isCut) {
-      if (itemType === 'picture') return await movePictureApi(host, port, payload);
-      if (itemType === 'video') return await moveVideoApi(host, port, payload);
-      return await moveFolderApi(host, port, payload);
-    }
-    if (itemType === 'picture') return await copyPictureApi(host, port, payload);
-    if (itemType === 'video') return await copyVideoApi(host, port, payload);
-    return await copyFolderApi(host, port, payload);
-  } catch (err) {
-    return {
-      ok: false,
-      error: err.message || 'Error executing item operation.',
-    };
-  } finally {
-    // Hoàn tất chu kỳ dispatch API đơn lẻ
   }
 }
 
@@ -353,7 +284,7 @@ async function executeSingleItemPasteAction({
       type: itemType,
     };
 
-    const res = await dispatchSingleItemApi(host, port, payload, isCut, itemType);
+    const res = await executeSingleItemOperation(host, port, { isCut, itemType, payload });
 
     if (!res.ok) {
       if (res.isConflict) {

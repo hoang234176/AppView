@@ -1,76 +1,15 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import useLayout from './useLayout';
-import { getFolderTreeApi } from '../api/api';
 import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
+import { connectEventsService, subscribeFilesystemEvents } from '../services/eventsService';
+import {
+  normalizeDriveId,
+  isMatchingDriveEvent,
+  loadFolderTree,
+} from '../services/folderService';
 
 // Custom Hook quản lý trạng thái, tải dữ liệu và đồng bộ Realtime cho Cây thư mục (Folder Tree)
 // Tuyệt đối không lưu trữ bất kỳ Cache hay biến bộ nhớ dùng chung nào (No Cache)
-
-/**
- * Chuẩn hóa định danh ổ đĩa
- */
-function normalizeDriveId(drive) {
-  if (!drive) return '';
-  const s = String(drive).trim().toUpperCase();
-  if (s === 'DRIVE-1') return 'HDD';
-  if (s === 'DRIVE-2') return 'SSD';
-  return s;
-}
-
-/**
- * Kiểm tra xem sự kiện hệ thống tệp có khớp với ổ đĩa đang hoạt động hay không
- */
-function isMatchingDriveEvent(eventDriveRaw, currentDriveRaw) {
-  const eventDrive = normalizeDriveId(eventDriveRaw);
-  const currentDrive = normalizeDriveId(currentDriveRaw);
-  return !eventDrive || eventDrive === currentDrive;
-}
-
-/**
- * Điều phối phát sự kiện tiến trình sao chép ngầm toàn cục
- * Tuân thủ Quy tắc 16 (Small Single-Purpose Dispatcher)
- */
-function dispatchBatchProgressEvent(message) {
-  const job = message?.batchJob || message?.batch_job_progress;
-  if (!job) return;
-
-  window.dispatchEvent(
-    new CustomEvent('folder-copying-progress', {
-      detail: {
-        id: job.id,
-        name: job.target_name || job.source_name,
-        targetName: job.target_name,
-        sourceName: job.source_name,
-        itemType: job.item_type || 'folder',
-        destDrive: job.dest_drive,
-        destPath: job.dest_folder,
-        progress: typeof job.percent === 'number' ? job.percent : 0,
-        status: job.status,
-        totalBytes: job.total_bytes,
-        copiedBytes: job.copied_bytes,
-      },
-    })
-  );
-}
-
-/**
- * Phân tích và điều phối tin nhắn Realtime WebSocket
- * Tuân thủ Quy tắc 16
- */
-function handleRealtimeEventMessage(eventData, currentDrive, onFsEvent) {
-  try {
-    const message = JSON.parse(eventData);
-    if (message?.type === 'filesystem_event') {
-      if (isMatchingDriveEvent(message?.event?.drive, currentDrive)) {
-        onFsEvent?.();
-      }
-    } else if (message?.type === 'batch_job_progress') {
-      dispatchBatchProgressEvent(message);
-    }
-  } catch {
-    // Bỏ qua lỗi JSON
-  }
-}
 
 /**
  * Cập nhật dữ liệu thành công cho tree state
@@ -132,13 +71,10 @@ export default function useFolderTree(activeDriveId = 'HDD') {
     syncActiveDrive,
     reportTaskDone,
   } = useLayout();
-  const wsRef = useRef(null);
 
-  // Chuẩn hóa tên/ID ổ cứng: hỗ trợ cả HDD/SSD và legacy drive-1/drive-2
+  // Chuẩn hóa tên/ID ổ cứng qua folderService
   const normalizedDriveId = useMemo(() => {
-    if (activeDriveId === 'drive-1') return 'HDD';
-    if (activeDriveId === 'drive-2') return 'SSD';
-    return activeDriveId || 'HDD';
+    return normalizeDriveId(activeDriveId) || 'HDD';
   }, [activeDriveId]);
 
   const [prevDriveId, setPrevDriveId] = useState(normalizedDriveId);
@@ -194,35 +130,24 @@ export default function useFolderTree(activeDriveId = 'HDD') {
       }
 
       try {
-        const res = await getFolderTreeApi(host, port, driveToFetch);
-        if (res.ok && Array.isArray(res.data)) {
+        const res = await loadFolderTree(host, port, driveToFetch);
+        if (res.ok) {
           applyFolderTreeSuccess({
             driveToFetch,
             activeTreeDriveRef,
-            data: res.data,
+            data: res.folders,
             setTreeState,
           });
-        } else if (!res.ok) {
-          const errMsg = res.error || `Cannot retrieve folder structure for ${driveToFetch}.`;
+        } else {
           applyFolderTreeFailure({
             driveToFetch,
             activeTreeDriveRef,
-            errMsg,
+            errMsg: res.error,
             isBackground,
             setTreeState,
             triggerNotification,
           });
         }
-      } catch (err) {
-        const errMsg = err.message || `An error occurred while loading folder tree for ${driveToFetch}.`;
-        applyFolderTreeFailure({
-          driveToFetch,
-          activeTreeDriveRef,
-          errMsg,
-          isBackground,
-          setTreeState,
-          triggerNotification,
-        });
       } finally {
         if (!isBackground) {
           reportTaskDone?.(driveToFetch, 'tree');
@@ -249,71 +174,39 @@ export default function useFolderTree(activeDriveId = 'HDD') {
     };
   }, [hasServerConnection, normalizedDriveId, effectiveTreeState.driveId, effectiveTreeState.folders.length, fetchTree]);
 
-  // Lắng nghe sự kiện WebSocket realtime từ Coordinator (/ws/events)
+  // Lắng nghe sự kiện WebSocket realtime từ Coordinator qua eventsService (/ws/events)
   useEffect(() => {
     if (!hasServerConnection) return;
-    let isMounted = true;
-    let reconnectTimer = null;
     const { host, port } = resolveCoordinatorHostPort(serverConfig);
     if (!host || !port) return;
 
-    const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${wsProtocol}//${host}:${port}/ws/events`;
+    connectEventsService(host, port);
 
-    const connectWebSocket = () => {
-      if (!isMounted) return;
-
-      try {
-        const ws = new WebSocket(wsUrl);
-        wsRef.current = ws;
-
-        ws.onmessage = (event) => {
-          if (!isMounted) return;
-          handleRealtimeEventMessage(event.data, normalizedDriveId, () => {
-            fetchTree(normalizedDriveId, true);
-          });
-        };
-
-        ws.onclose = () => {
-          if (!isMounted) return;
-          // Tự động kết nối lại sau 2 giây nếu server khởi động lại hoặc ngắt kết nối
-          reconnectTimer = setTimeout(connectWebSocket, 2000);
-        };
-
-        ws.onerror = () => {
-          ws.close();
-        };
-      } catch {
-        if (isMounted) {
-          reconnectTimer = setTimeout(connectWebSocket, 2000);
-        }
+    const unsubscribe = subscribeFilesystemEvents((event) => {
+      if (isMatchingDriveEvent(event?.drive, normalizedDriveId)) {
+        fetchTree(normalizedDriveId, true);
       }
-    };
-
-    connectWebSocket();
+    });
 
     return () => {
-      isMounted = false;
-      if (reconnectTimer) {
-        clearTimeout(reconnectTimer);
-      }
-      if (wsRef.current) {
-        wsRef.current.close();
-        wsRef.current = null;
-      }
+      unsubscribe();
     };
   }, [hasServerConnection, serverConfig, normalizedDriveId, fetchTree]);
 
-  // Lắng nghe sự kiện nội bộ refresh-tree / folder-deleted để cập nhật cây ngay lập tức
+  // Lắng nghe sự kiện nội bộ refresh-tree / folder-deleted / items-deleted / folder-renamed để cập nhật cây ngay lập tức
   useEffect(() => {
     const handleRefresh = () => {
       fetchTree(normalizedDriveId, true);
     };
     window.addEventListener('refresh-tree', handleRefresh);
     window.addEventListener('folder-deleted', handleRefresh);
+    window.addEventListener('items-deleted', handleRefresh);
+    window.addEventListener('folder-renamed', handleRefresh);
     return () => {
       window.removeEventListener('refresh-tree', handleRefresh);
       window.removeEventListener('folder-deleted', handleRefresh);
+      window.removeEventListener('items-deleted', handleRefresh);
+      window.removeEventListener('folder-renamed', handleRefresh);
     };
   }, [fetchTree, normalizedDriveId]);
 

@@ -1,76 +1,17 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import useLayout from './useLayout';
-import { getFolderContentsApi } from '../api/api';
 import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
+import { connectEventsService, subscribeFilesystemEvents } from '../services/eventsService';
+import {
+  normalizeDriveId,
+  isMatchingDriveEvent,
+  sanitizeFolderPath,
+  buildFolderRequestKey,
+  loadFolderContents,
+} from '../services/folderService';
 
 // Custom Hook quản lý nội dung thư mục (folders, pictures, videos) từ Coordinator
 // Tuyệt đối không lưu trữ bất kỳ Cache hay biến bộ nhớ dùng chung nào (No Cache)
-
-/**
- * Chuẩn hóa định danh ổ đĩa
- */
-function normalizeDriveId(drive) {
-  if (!drive) return '';
-  const s = String(drive).trim().toUpperCase();
-  if (s === 'DRIVE-1') return 'HDD';
-  if (s === 'DRIVE-2') return 'SSD';
-  return s;
-}
-
-/**
- * Kiểm tra xem sự kiện hệ thống tệp có khớp với ổ đĩa đang hoạt động hay không
- */
-function isMatchingDriveEvent(eventDriveRaw, currentDriveRaw) {
-  const eventDrive = normalizeDriveId(eventDriveRaw);
-  const currentDrive = normalizeDriveId(currentDriveRaw);
-  return !eventDrive || eventDrive === currentDrive;
-}
-
-/**
- * Điều phối phát sự kiện tiến trình sao chép ngầm toàn cục
- * Tuân thủ Quy tắc 16 (Small Single-Purpose Dispatcher)
- */
-function dispatchBatchProgressEvent(message) {
-  const job = message?.batchJob || message?.batch_job_progress;
-  if (!job) return;
-
-  window.dispatchEvent(
-    new CustomEvent('folder-copying-progress', {
-      detail: {
-        id: job.id,
-        name: job.target_name || job.source_name,
-        targetName: job.target_name,
-        sourceName: job.source_name,
-        itemType: job.item_type || 'folder',
-        destDrive: job.dest_drive,
-        destPath: job.dest_folder,
-        progress: typeof job.percent === 'number' ? job.percent : 0,
-        status: job.status,
-        totalBytes: job.total_bytes,
-        copiedBytes: job.copied_bytes,
-      },
-    })
-  );
-}
-
-/**
- * Phân tích và điều phối tin nhắn Realtime WebSocket
- * Tuân thủ Quy tắc 16
- */
-function handleRealtimeEventMessage(eventData, currentDrive, onFsEvent) {
-  try {
-    const message = JSON.parse(eventData);
-    if (message?.type === 'filesystem_event') {
-      if (isMatchingDriveEvent(message?.event?.drive, currentDrive)) {
-        onFsEvent?.();
-      }
-    } else if (message?.type === 'batch_job_progress') {
-      dispatchBatchProgressEvent(message);
-    }
-  } catch {
-    // Bỏ qua lỗi JSON
-  }
-}
 
 /**
  * Cập nhật dữ liệu thành công cho store
@@ -139,18 +80,19 @@ export default function useFolderContents(driveId = 'SSD', currentPath = '') {
     reportTaskDone,
   } = useLayout();
 
-  // Chuẩn hóa tên/ID ổ cứng
+  // Chuẩn hóa tên/ID ổ cứng và đường dẫn thư mục qua folderService
   const normalizedDriveId = useMemo(() => {
-    if (driveId === 'drive-1') return 'HDD';
-    if (driveId === 'drive-2') return 'SSD';
-    return driveId || 'SSD';
+    return normalizeDriveId(driveId) || 'SSD';
   }, [driveId]);
 
   const cleanPath = useMemo(() => {
-    return String(currentPath || '').trim();
+    return sanitizeFolderPath(currentPath);
   }, [currentPath]);
 
-  const activeKey = `${normalizedDriveId}:${cleanPath}`;
+  const activeKey = useMemo(() => {
+    return buildFolderRequestKey(normalizedDriveId, cleanPath);
+  }, [normalizedDriveId, cleanPath]);
+
   const activeKeyRef = useRef(activeKey);
 
   useEffect(() => {
@@ -192,8 +134,6 @@ export default function useFolderContents(driveId = 'SSD', currentPath = '') {
     });
   }
 
-  const wsRef = useRef(null);
-
   // Hàm tải dữ liệu nội dung thư mục với try...catch...finally đầy đủ (Quy tắc 8 & 16)
   const fetchContents = useCallback(
     async (targetDrive, targetPath, isBackground = false) => {
@@ -201,7 +141,7 @@ export default function useFolderContents(driveId = 'SSD', currentPath = '') {
       const { host, port } = resolveCoordinatorHostPort(serverConfig);
       if (!host || !port) return;
 
-      const requestKey = `${targetDrive}:${targetPath}`;
+      const requestKey = buildFolderRequestKey(targetDrive, targetPath);
       if (!isBackground) {
         setStore((prev) =>
           prev.key === requestKey
@@ -210,19 +150,14 @@ export default function useFolderContents(driveId = 'SSD', currentPath = '') {
         );
       }
 
-      // Đảm bảo vòng loading hiển thị tối thiểu 200ms khi mở thư mục để không bị giật/chớp tắt nhanh (chỉ khi không phải chạy nền)
-      const minDelayPromise = isBackground
-        ? Promise.resolve()
-        : new Promise((resolve) => setTimeout(resolve, 200));
+      const minDelayMs = isBackground ? 0 : 200;
 
       try {
-        const [res] = await Promise.all([
-          getFolderContentsApi(host, port, {
-            drive: targetDrive,
-            path: targetPath,
-          }),
-          minDelayPromise,
-        ]);
+        const res = await loadFolderContents(host, port, {
+          drive: targetDrive,
+          path: targetPath,
+          minDelayMs,
+        });
 
         if (res.ok && res.data) {
           applyFolderContentsSuccess({
@@ -232,26 +167,15 @@ export default function useFolderContents(driveId = 'SSD', currentPath = '') {
             setStore,
           });
         } else {
-          const errMsg = res.error || `Cannot retrieve contents for ${targetDrive}/${targetPath}`;
           applyFolderContentsFailure({
             requestKey,
             activeKeyRef,
-            errMsg,
+            errMsg: res.error,
             isBackground,
             setStore,
             triggerNotification,
           });
         }
-      } catch (err) {
-        const errMsg = err.message || `An error occurred while loading contents for ${targetDrive}/${targetPath}`;
-        applyFolderContentsFailure({
-          requestKey,
-          activeKeyRef,
-          errMsg,
-          isBackground,
-          setStore,
-          triggerNotification,
-        });
       } finally {
         if (!isBackground) {
           reportTaskDone?.(targetDrive, 'contents');
@@ -278,70 +202,38 @@ export default function useFolderContents(driveId = 'SSD', currentPath = '') {
     };
   }, [hasServerConnection, activeKey, effectiveStore.key, effectiveStore.data, normalizedDriveId, cleanPath, fetchContents]);
 
-  // Lắng nghe sự kiện WebSocket realtime từ Coordinator (/ws/events)
+  // Lắng nghe sự kiện WebSocket realtime từ Coordinator qua eventsService (/ws/events)
   useEffect(() => {
     if (!hasServerConnection) return;
-    let isMounted = true;
-    let reconnectTimer = null;
     const { host, port } = resolveCoordinatorHostPort(serverConfig);
     if (!host || !port) return;
 
-    const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${wsProtocol}//${host}:${port}/ws/events`;
+    connectEventsService(host, port);
 
-    const connectWebSocket = () => {
-      if (!isMounted) return;
-
-      try {
-        const ws = new WebSocket(wsUrl);
-        wsRef.current = ws;
-
-        ws.onmessage = (event) => {
-          if (!isMounted) return;
-          handleRealtimeEventMessage(event.data, normalizedDriveId, () => {
-            fetchContents(normalizedDriveId, cleanPath, true);
-          });
-        };
-
-        ws.onclose = () => {
-          if (!isMounted) return;
-          // Tự động kết nối lại sau 2 giây nếu server khởi động lại hoặc ngắt kết nối
-          reconnectTimer = setTimeout(connectWebSocket, 2000);
-        };
-
-        ws.onerror = () => {
-          ws.close();
-        };
-      } catch {
-        if (isMounted) {
-          reconnectTimer = setTimeout(connectWebSocket, 2000);
-        }
+    const unsubscribe = subscribeFilesystemEvents((event) => {
+      if (isMatchingDriveEvent(event?.drive, normalizedDriveId)) {
+        fetchContents(normalizedDriveId, cleanPath, true);
       }
-    };
-
-    connectWebSocket();
+    });
 
     return () => {
-      isMounted = false;
-      if (reconnectTimer) {
-        clearTimeout(reconnectTimer);
-      }
-      if (wsRef.current) {
-        wsRef.current.close();
-        wsRef.current = null;
-      }
+      unsubscribe();
     };
   }, [hasServerConnection, serverConfig, normalizedDriveId, cleanPath, fetchContents]);
 
-  // Lắng nghe sự kiện nội bộ folder-deleted / refresh-contents để cập nhật nội dung tức thì
+  // Lắng nghe sự kiện nội bộ folder-deleted / items-deleted / folder-renamed / refresh-contents để cập nhật nội dung tức thì
   useEffect(() => {
     const handleRefresh = () => {
       fetchContents(normalizedDriveId, cleanPath, true);
     };
     window.addEventListener('folder-deleted', handleRefresh);
+    window.addEventListener('items-deleted', handleRefresh);
+    window.addEventListener('folder-renamed', handleRefresh);
     window.addEventListener('refresh-contents', handleRefresh);
     return () => {
       window.removeEventListener('folder-deleted', handleRefresh);
+      window.removeEventListener('items-deleted', handleRefresh);
+      window.removeEventListener('folder-renamed', handleRefresh);
       window.removeEventListener('refresh-contents', handleRefresh);
     };
   }, [fetchContents, normalizedDriveId, cleanPath]);

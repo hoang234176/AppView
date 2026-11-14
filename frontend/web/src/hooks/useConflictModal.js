@@ -1,86 +1,11 @@
 import { useState, useCallback, useEffect } from 'react';
 import useLayout from './useLayout';
 import {
-  copyFolderApi,
-  copyPictureApi,
-  copyVideoApi,
-  moveFolderApi,
-  movePictureApi,
-  moveVideoApi,
-} from '../api/api';
-
-/**
- * Phân giải API tương ứng với từng loại tệp và hành động
- * Tuân thủ Quy tắc 8 (try...catch...finally)
- */
-async function resolveConflictApi(host, port, payload, isCut, itemType) {
-  try {
-    if (isCut) {
-      if (itemType === 'picture') {
-        return await movePictureApi(host, port, payload);
-      }
-      if (itemType === 'video') {
-        return await moveVideoApi(host, port, payload);
-      }
-      return await moveFolderApi(host, port, payload);
-    }
-    if (itemType === 'picture') {
-      return await copyPictureApi(host, port, payload);
-    }
-    if (itemType === 'video') {
-      return await copyVideoApi(host, port, payload);
-    }
-    return await copyFolderApi(host, port, payload);
-  } catch (err) {
-    return {
-      ok: false,
-      error: err.message || 'Error resolving conflict.',
-    };
-  } finally {
-    // Hoàn tất phân giải yêu cầu giải quyết xung đột
-  }
-}
-
-/**
- * Xác thực tính hợp lệ của hành động xung đột tại vị trí cha
- * Tuân thủ Quy tắc 16 (Validation Helper)
- */
-function validateConflictAction(isSameFolder, resolution) {
-  if (isSameFolder && resolution !== 'keep_both') {
-    const actionLabel = resolution === 'replace' ? 'replace' : 'merge';
-    return {
-      valid: false,
-      title: `Cannot ${resolution === 'replace' ? 'Replace' : 'Merge'}`,
-      message: `Cannot ${actionLabel} a folder with itself in the same location.`,
-    };
-  }
-  return { valid: true };
-}
-
-/**
- * Tạo payload cho yêu cầu giải quyết xung đột
- * Tuân thủ Quy tắc 16 (Formatting Helper)
- */
-function buildConflictPayload(conflictData, resolution) {
-  return {
-    src_drive: conflictData.srcDrive,
-    src_path: conflictData.srcPath,
-    dest_drive: conflictData.destDrive,
-    dest_path: conflictData.destPath,
-    type: conflictData.type || 'folder',
-    resolution,
-  };
-}
-
-/**
- * Xác định tiêu đề thông báo lỗi khi thao tác thất bại
- */
-function resolveConflictFailedTitle(isCut, resolution) {
-  if (isCut) return 'Move Failed';
-  if (resolution === 'replace') return 'Replace Failed';
-  if (resolution === 'merge') return 'Merge Failed';
-  return 'Copy Failed';
-}
+  executeSingleItemOperation,
+  validateConflictAction,
+  buildConflictPayload,
+  resolveConflictFailedTitle,
+} from '../services/itemActionService';
 
 /**
  * Điều phối phát sự kiện khi giải quyết xung đột thành công
@@ -165,7 +90,11 @@ async function executeConflictResolutionAction({
     handleClose();
 
     const isCut = conflictData.mode === 'cut';
-    const res = await resolveConflictApi(host, port, payload, isCut, conflictData.type);
+    const res = await executeSingleItemOperation(host, port, {
+      isCut,
+      itemType: conflictData.type,
+      payload,
+    });
 
     if (!res.ok) {
       triggerNotification?.({

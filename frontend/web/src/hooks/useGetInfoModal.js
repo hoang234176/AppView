@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import useLayout from './useLayout';
-import { getFolderStatsApi } from '../api/api';
+import { loadFolderStats } from '../services/folderService';
 import { formatStorageBytes } from './useStorageDrives';
 
 /**
@@ -401,12 +401,12 @@ export default function useGetInfoModal() {
         }
 
         const [statsRes] = await Promise.all([
-          getFolderStatsApi(host, port, { drive: targetInfo.drive, path: targetInfo.path }),
+          loadFolderStats(host, port, { drive: targetInfo.drive, path: targetInfo.path }),
           minWaitPromise,
         ]);
         if (!isMounted) return;
 
-        setInfoData(buildFolderItemInfoData(targetInfo, statsRes?.ok ? statsRes.data : null, displayWhere));
+        setInfoData(buildFolderItemInfoData(targetInfo, statsRes?.ok ? statsRes.stats : null, displayWhere));
       } catch {
         if (isMounted) {
           setInfoData(buildInitialInfoData(targetInfo));

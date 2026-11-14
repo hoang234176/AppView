@@ -21,27 +21,12 @@ export function validateNewFolderName(name) {
 }
 
 /**
- * Phát các sự kiện giao diện khi tạo thư mục thành công
- * @param {object} params
- * @param {object} params.folder
- * @param {string} params.drive
- * @param {string} params.path
- * @param {string} params.trimmedName
+ * Phát các sự kiện đồng bộ làm mới dữ liệu thật khi tạo thư mục thành công
+ * Kết hợp cùng WebSocket (/ws/events) từ máy chủ để cập nhật dữ liệu chuẩn xác
  */
-export function dispatchFolderCreatedEvents({ folder, drive, path, trimmedName }) {
-  window.dispatchEvent(
-    new CustomEvent('folder-created-optimistic', {
-      detail: {
-        folder: folder || {
-          name: trimmedName,
-          path: path ? `${path.replace(/^\/+|\/+$/g, '')}/${trimmedName}` : trimmedName,
-          type: 'folder',
-        },
-        drive,
-        path,
-      },
-    })
-  );
+export function dispatchFolderCreatedEvents() {
+  window.dispatchEvent(new CustomEvent('refresh-contents'));
+  window.dispatchEvent(new CustomEvent('refresh-tree'));
 }
 
 /**
@@ -165,13 +150,7 @@ export default function useNewFolderModal() {
         message: `Folder "${trimmed}" created successfully`,
       });
 
-      dispatchFolderCreatedEvents({
-        folder: res.data,
-        drive: activeDriveId,
-        path: currentPath,
-        trimmedName: trimmed,
-      });
-
+      dispatchFolderCreatedEvents();
       closeNewFolder();
     } catch (err) {
       const errMsg = err.message || 'Connection error while creating folder.';

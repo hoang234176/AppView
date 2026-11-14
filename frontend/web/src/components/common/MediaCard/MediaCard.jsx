@@ -96,7 +96,7 @@ function MediaCard({ item, isSelected = false, onClick, onDoubleClick, onSelect,
   return (
     <div
       ref={cardRef}
-      className={`media-card media-card--${item.type} ${isSelected ? 'media-card--selected' : ''} ${item?.isJustCreated ? 'media-card--just-created' : ''} ${isCopying ? 'media-card--copying' : ''} ${isCut ? 'media-card--cut' : ''}`}
+      className={`media-card media-card--${item.type} ${isSelected ? 'media-card--selected' : ''} ${isCopying ? 'media-card--copying' : ''} ${isCut ? 'media-card--cut' : ''}`}
       data-item-key={item?.itemKey || item?.path || item?.name}
       onClick={(e) => onClick && onClick(item, e)}
       onDoubleClick={(e) => onDoubleClick && onDoubleClick(item, e)}

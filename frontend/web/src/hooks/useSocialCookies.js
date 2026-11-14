@@ -1,203 +1,22 @@
 import { useState, useCallback, useEffect } from 'react';
 import useLayout from './useLayout';
-import {
-  verifyCookiesApi,
-  updateCookiesApi,
-  saveCookiesApi,
-  DEFAULT_VERIFY_TIMEOUT_MS,
-} from '../api/api';
+import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
 import {
   SOCIAL_PLATFORMS,
   parseNetscapeCookies,
-  resolveCoordinatorHostPort,
-  evaluateCookieUpdateResult,
-} from '../utils/cookieUtils';
+  createDefaultCookiesState,
+  getSessionCookiesData,
+  setSessionCookiesData,
+  hasCheckedSession,
+  validateCookieDraftInput,
+  verifyCookie,
+  saveCookie,
+  updateCookie,
+  checkAllPlatformsCookies,
+} from '../services/cookieService';
 
 // Tái xuất (re-export) để đảm bảo 100% tương thích ngược với các component đang import
 export { SOCIAL_PLATFORMS, parseNetscapeCookies };
-
-// Trạng thái lưu trữ Cookies theo phiên làm việc (Session) trong bộ nhớ RAM
-let hasCheckedSessionCookies = false;
-let sessionCookiesData = null;
-let activeCheckPromise = null;
-
-/**
- * Kiểm tra tính hợp lệ sơ bộ của chuỗi Cookie nháp dán vào drawer
- * Tuân thủ Quy tắc 16 (Validation Helper)
- */
-function validateCookieDraftInput(rawInput, platformName) {
-  if (!rawInput) {
-    return {
-      valid: false,
-      errorNotification: {
-        type: 'error',
-        title: 'Empty Input',
-        message: 'Please paste cookies first before checking.',
-      },
-    };
-  }
-
-  const localResult = parseNetscapeCookies(rawInput);
-  if (localResult.status === 'invalid') {
-    return {
-      valid: false,
-      errorNotification: {
-        type: 'error',
-        title: 'Invalid Format',
-        message: 'Invalid cookie format! Please paste Netscape HTTP Cookie format (# Netscape HTTP Cookie File).',
-      },
-    };
-  }
-
-  if (localResult.status === 'expired') {
-    return {
-      valid: false,
-      errorNotification: {
-        type: 'warning',
-        title: 'Cookies Expired',
-        message: `Cookies for ${platformName} are expired.`,
-      },
-    };
-  }
-
-  return { valid: true, status: localResult.status };
-}
-
-/**
- * Điều phối gọi API xác thực Cookie tới Coordinator
- * Tuân thủ Quy tắc 8 (try...catch...finally) và Quy tắc 16
- */
-async function executeRemoteCookieVerification({ host, port, platformId, rawInput, platformName }) {
-  try {
-    const res = await verifyCookiesApi(host, port, platformId, rawInput, DEFAULT_VERIFY_TIMEOUT_MS);
-    if (res.ok && res.valid) {
-      return {
-        ok: true,
-        notification: {
-          type: 'success',
-          title: 'Cookies Valid',
-          message: res.message || `Cookies for ${platformName} verified active! Click Save to apply.`,
-        },
-      };
-    }
-    return {
-      ok: false,
-      notification: {
-        type: 'warning',
-        title: 'Verification Failed',
-        message: res.message || res.error || `Cookies for ${platformName} are invalid or expired.`,
-      },
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      notification: {
-        type: 'error',
-        title: 'Check Failed',
-        message: err.message || `Connection error while checking ${platformName}.`,
-      },
-    };
-  } finally {
-    // Hoàn tất chu kỳ xác thực cookie từ xa
-  }
-}
-
-/**
- * Điều phối lưu trữ Cookie vào Coordinator và Storage Worker
- * Tuân thủ Quy tắc 8 (try...catch...finally) và Quy tắc 16
- */
-async function executeRemoteCookieSave({ host, port, platformId, rawInput, platformName }) {
-  try {
-    const res = await saveCookiesApi(host, port, platformId, rawInput);
-    if (!res.ok) {
-      return {
-        ok: false,
-        notification: {
-          type: 'error',
-          title: 'Save Failed',
-          message: res.error || `Failed to save cookies for ${platformName}.`,
-        },
-      };
-    }
-    return {
-      ok: true,
-      notification: {
-        type: 'success',
-        title: 'Cookies Saved',
-        message: `Cookies for ${platformName} saved successfully.`,
-      },
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      notification: {
-        type: 'error',
-        title: 'Save Failed',
-        message: err.message || `Error saving cookies for ${platformName}.`,
-      },
-    };
-  } finally {
-    // Hoàn tất chu kỳ lưu cookie từ xa
-  }
-}
-
-/**
- * Điều phối gọi API cập nhật cookie cho một nền tảng tới Coordinator
- * Tuân thủ Quy tắc 8 (try...catch...finally), Quy tắc 13 và Quy tắc 16
- */
-async function executeRemoteCookieUpdate({ host, port, platformId, platformName }) {
-  try {
-    const res = await updateCookiesApi(host, port, platformId, DEFAULT_VERIFY_TIMEOUT_MS);
-    const evalRes = evaluateCookieUpdateResult(res, platformName);
-    return { ok: true, nextStatus: evalRes.nextStatus, notification: evalRes.notification };
-  } catch (err) {
-    return {
-      ok: false,
-      nextStatus: 'empty',
-      notification: {
-        type: 'error',
-        title: 'Update Failed',
-        message: err.message || `Connection error while updating ${platformName}.`,
-      },
-    };
-  } finally {
-    // Hoàn tất chu kỳ gọi API cập nhật cookie
-  }
-}
-
-/**
- * Điều phối kiểm tra cập nhật đồng thời cho toàn bộ danh sách mạng xã hội (Session Singleton)
- * Tuân thủ Quy tắc 8, Quy tắc 9 (RAM Session), Quy tắc 13 và Quy tắc 16
- */
-function runAllPlatformsCookieCheck({ host, port, onPlatformStart, onPlatformDone }) {
-  if (activeCheckPromise) {
-    return activeCheckPromise;
-  }
-
-  activeCheckPromise = (async () => {
-    try {
-      await Promise.allSettled(
-        SOCIAL_PLATFORMS.map(async (platform) => {
-          onPlatformStart?.(platform.id);
-          const result = await executeRemoteCookieUpdate({
-            host,
-            port,
-            platformId: platform.id,
-            platformName: platform.name,
-          });
-          onPlatformDone?.(platform.id, result.nextStatus);
-        })
-      );
-      hasCheckedSessionCookies = true;
-    } catch {
-      // Bỏ qua lỗi tổng thể vì từng platform đã có try...catch riêng
-    } finally {
-      activeCheckPromise = null;
-    }
-  })();
-
-  return activeCheckPromise;
-}
 
 /**
  * Custom Hook quản lý dữ liệu và tương tác Cookie của các mạng xã hội
@@ -216,15 +35,13 @@ export default function useSocialCookies() {
       // Bỏ qua lỗi trình duyệt nếu có
     }
 
-    if (sessionCookiesData) {
-      return sessionCookiesData;
+    const sessionData = getSessionCookiesData();
+    if (sessionData) {
+      return sessionData;
     }
 
-    const defaultState = {};
-    SOCIAL_PLATFORMS.forEach((p) => {
-      defaultState[p.id] = { raw: '', status: 'empty' };
-    });
-    sessionCookiesData = defaultState;
+    const defaultState = createDefaultCookiesState();
+    setSessionCookiesData(defaultState);
     return defaultState;
   });
 
@@ -232,7 +49,7 @@ export default function useSocialCookies() {
   const setCookiesData = useCallback((updater) => {
     setCookiesDataState((prev) => {
       const next = typeof updater === 'function' ? updater(prev) : updater;
-      sessionCookiesData = next;
+      setSessionCookiesData(next);
       return next;
     });
   }, []);
@@ -271,7 +88,7 @@ export default function useSocialCookies() {
 
   // Trạng thái đang kiểm tra khởi tạo toàn bộ cookie khi vừa vào Settings (chỉ kích hoạt 1 lần trong phiên)
   const [isInitialChecking, setIsInitialChecking] = useState(
-    () => Boolean(hasServerConnection) && !hasCheckedSessionCookies
+    () => Boolean(hasServerConnection) && !hasCheckedSession()
   );
 
   // Trạng thái lỗi (cảnh báo viền đỏ) của từng platform trong drawer
@@ -307,9 +124,7 @@ export default function useSocialCookies() {
       }));
 
       try {
-        const result = await executeRemoteCookieUpdate({
-          host,
-          port,
+        const result = await updateCookie(host, port, {
           platformId,
           platformName,
         });
@@ -343,7 +158,7 @@ export default function useSocialCookies() {
 
   // Tự động kiểm tra/cập nhật trạng thái cookies cho các mạng xã hội khi Server đã kết nối (duy nhất 1 lần trong phiên)
   useEffect(() => {
-    if (!hasServerConnection || hasCheckedSessionCookies) {
+    if (!hasServerConnection || hasCheckedSession()) {
       return;
     }
 
@@ -352,7 +167,7 @@ export default function useSocialCookies() {
 
     let isMounted = true;
 
-    const promise = runAllPlatformsCookieCheck({
+    const promise = checkAllPlatformsCookies({
       host,
       port,
       onPlatformStart: (platformId) => {
@@ -465,9 +280,7 @@ export default function useSocialCookies() {
 
       setCheckingDraftPlatformId(platformId);
       try {
-        const verifyRes = await executeRemoteCookieVerification({
-          host,
-          port,
+        const verifyRes = await verifyCookie(host, port, {
           platformId,
           rawInput,
           platformName,
@@ -521,9 +334,7 @@ export default function useSocialCookies() {
 
       setSavingPlatformId(platformId);
       try {
-        const saveRes = await executeRemoteCookieSave({
-          host,
-          port,
+        const saveRes = await saveCookie(host, port, {
           platformId,
           rawInput,
           platformName,

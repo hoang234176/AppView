@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import useLayout from './useLayout';
 import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
 import { getStorageDrivesApi } from '../api/api';
+import { connectEventsService, subscribeStorageEvents } from '../services/eventsService';
 
 /**
  * Định dạng dung lượng Byte sang chuỗi hiển thị dễ đọc (B, KB, MB, GB, TB)
@@ -69,8 +70,6 @@ export default function useStorageDrives() {
   const { serverConfig, hasServerConnection, triggerNotification } = useLayout();
   const [drives, setDrives] = useState(cachedDrives);
   const [isLoading, setIsLoading] = useState(false);
-  const reconnectTimerRef = useRef(null);
-  const wsRef = useRef(null);
 
   // Đăng ký listener lắng nghe cập nhật danh sách ổ đĩa dùng chung
   useEffect(() => {
@@ -114,7 +113,7 @@ export default function useStorageDrives() {
     }
   }, [hasServerConnection, getCoordinatorHostPort, triggerNotification]);
 
-  // Kết nối WebSocket thời gian thực tới Coordinator /ws/events
+  // Lắng nghe sự kiện biến động dung lượng qua eventsService (/ws/events) và khởi tạo snapshot
   useEffect(() => {
     if (!hasServerConnection) return;
 
@@ -122,44 +121,14 @@ export default function useStorageDrives() {
     const { host, port } = getCoordinatorHostPort();
     if (!host || !port) return;
 
-    const connectWebSocket = () => {
-      if (!isMounted) return;
+    connectEventsService(host, port);
 
-      const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsUrl = `${wsProtocol}//${host}:${port}/ws/events`;
-
-      try {
-        const ws = new WebSocket(wsUrl);
-        wsRef.current = ws;
-
-        ws.onmessage = (event) => {
-          if (!isMounted) return;
-          try {
-            const message = JSON.parse(event.data);
-            if (message?.type === 'storage.info' && Array.isArray(message?.storageInfo?.drives)) {
-              updateSharedDrives(message.storageInfo.drives);
-              setDrives(message.storageInfo.drives);
-            }
-          } catch {
-            // Bỏ qua lỗi parse JSON không hợp lệ
-          }
-        };
-
-        ws.onclose = () => {
-          if (isMounted) {
-            reconnectTimerRef.current = setTimeout(connectWebSocket, 4000);
-          }
-        };
-
-        ws.onerror = () => {
-          ws.close();
-        };
-      } catch {
-        if (isMounted) {
-          reconnectTimerRef.current = setTimeout(connectWebSocket, 4000);
-        }
+    const unsubscribe = subscribeStorageEvents((incomingDrives) => {
+      if (isMounted && Array.isArray(incomingDrives)) {
+        updateSharedDrives(incomingDrives);
+        setDrives(incomingDrives);
       }
-    };
+    });
 
     const initStorageData = async () => {
       try {
@@ -189,22 +158,12 @@ export default function useStorageDrives() {
       }
     };
 
-    // Gọi API nạp dữ liệu ban đầu
+    // Gọi API nạp dữ liệu snapshot ban đầu
     void initStorageData();
-
-    // Mở kết nối WebSocket lắng nghe biến động dung lượng
-    connectWebSocket();
 
     return () => {
       isMounted = false;
-      if (reconnectTimerRef.current) {
-        clearTimeout(reconnectTimerRef.current);
-      }
-      if (wsRef.current) {
-        wsRef.current.onclose = null;
-        wsRef.current.onerror = null;
-        wsRef.current.close();
-      }
+      unsubscribe();
     };
   }, [hasServerConnection, getCoordinatorHostPort, triggerNotification]);
 

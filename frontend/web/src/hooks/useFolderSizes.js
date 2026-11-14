@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import useLayout from './useLayout';
-import { getFolderStatsApi } from '../api/api';
 import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
+import { loadFolderStats } from '../services/folderService';
 
 const MIN_DELAY_MS = 200;
 
@@ -78,12 +78,12 @@ export default function useFolderSizes({ rawFolders = [], activeDrive = 'SSD', s
 
         const fetchPromises = missingFolders.map(async (f) => {
           try {
-            const res = await getFolderStatsApi(host, port, {
+            const res = await loadFolderStats(host, port, {
               drive: activeDrive,
               path: f.path,
             });
-            if (res && res.ok && res.data) {
-              return { key: `${activeDrive}:${f.path}`, size: Number(res.data.total_size) || 0 };
+            if (res.ok && res.stats) {
+              return { key: `${activeDrive}:${f.path}`, size: Number(res.stats.total_size) || 0 };
             }
           } catch {
             // Dự phòng kích thước 0 cho từng mục riêng lẻ nếu có lỗi mạng

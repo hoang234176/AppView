@@ -122,17 +122,15 @@ function assembleFinderItems({
   rawFolders,
   pictures,
   videos,
-  sessionCreatedFolders,
   sessionCopyingItems,
   sortBy,
   activeDrive,
   folderSizes,
 }) {
-  const sessionKeys = new Set(sessionCreatedFolders.map((sf) => sf.itemKey));
   const copyingNames = new Set(sessionCopyingItems.map((ci) => ci.name));
 
   const folderItems = (Array.isArray(rawFolders) ? rawFolders : [])
-    .filter((f) => !sessionKeys.has(`folder-${f.id || f.path || f.name}`) && !copyingNames.has(f.name))
+    .filter((f) => !copyingNames.has(f.name))
     .map((f) => formatRawFolderItem(f, activeDrive, folderSizes));
 
   const picItems = (pictures || [])
@@ -148,7 +146,7 @@ function assembleFinderItems({
 
   const comparator = (a, b) => compareFinderItems(a, b, sortBy);
 
-  const sortedFolders = [...folderItems, ...sessionCreatedFolders, ...copyingFolders].sort(comparator);
+  const sortedFolders = [...folderItems, ...copyingFolders].sort(comparator);
   const sortedFiles = [...picItems, ...vidItems, ...copyingFiles].sort(comparator);
 
   return [...sortedFolders, ...sortedFiles];
@@ -351,13 +349,11 @@ function ContentsView() {
   const currentViewKey = `${activeDrive}:${currentPath}`;
   const [prevViewKey, setPrevViewKey] = useState(currentViewKey);
   const [selectedKeys, setSelectedKeys] = useState(() => new Set());
-  const [sessionCreatedFolders, setSessionCreatedFolders] = useState([]);
 
-  // Tự động bỏ chọn và xóa danh sách thư mục tạm thời của phiên khi chuyển thư mục hoặc đổi ổ đĩa
+  // Tự động bỏ chọn khi chuyển thư mục hoặc đổi ổ đĩa
   if (currentViewKey !== prevViewKey) {
     setPrevViewKey(currentViewKey);
     setSelectedKeys(new Set());
-    setSessionCreatedFolders([]);
   }
 
   // Tự động xóa từ khóa tìm kiếm khi người dùng chuyển sang thư mục khác
@@ -365,64 +361,18 @@ function ContentsView() {
     clearSearchQuery();
   }, [currentViewKey, clearSearchQuery]);
 
-  // Lắng nghe sự kiện tạo thư mục mới từ NewFolderModal để chèn vào cuối mảng
+  // Bỏ chọn khi có thư mục hoặc tệp tin bị xóa
   useEffect(() => {
-    const handleFolderCreated = (e) => {
-      const { folder, drive, path } = e.detail || {};
-      const cleanEventPath = cleanFolderPath(path);
-      const cleanCurrentPath = cleanFolderPath(currentPath);
-
-      if (drive === activeDrive && cleanEventPath === cleanCurrentPath && folder) {
-        setSessionCreatedFolders((prev) => {
-          const itemKey = `folder-${folder.id || folder.path || folder.name}`;
-          if (prev.some((f) => f.itemKey === itemKey)) return prev;
-          return [
-            ...prev,
-            {
-              ...folder,
-              type: 'folder',
-              itemKey,
-              isJustCreated: true,
-              mod_time: folder.mod_time || new Date().toISOString(),
-              size: folder.size ?? 0,
-            },
-          ];
-        });
-      }
+    const handleItemsDeleted = () => {
+      setSelectedKeys(new Set());
     };
-
-    window.addEventListener('folder-created-optimistic', handleFolderCreated);
+    window.addEventListener('folder-deleted', handleItemsDeleted);
+    window.addEventListener('items-deleted', handleItemsDeleted);
     return () => {
-      window.removeEventListener('folder-created-optimistic', handleFolderCreated);
+      window.removeEventListener('folder-deleted', handleItemsDeleted);
+      window.removeEventListener('items-deleted', handleItemsDeleted);
     };
-  }, [activeDrive, currentPath]);
-
-  // Lắng nghe sự kiện đổi tên thư mục để cập nhật ngay lập tức
-  useEffect(() => {
-    const handleFolderRenamed = (e) => {
-      const { oldPath, newPath, newName, drive } = e.detail || {};
-      if (drive && drive !== activeDrive) return;
-
-      setSessionCreatedFolders((prev) =>
-        prev.map((f) => {
-          if (f.path === oldPath) {
-            return {
-              ...f,
-              name: newName,
-              path: newPath,
-              itemKey: `folder-${f.id || newPath || newName}`,
-            };
-          }
-          return f;
-        })
-      );
-    };
-
-    window.addEventListener('folder-renamed', handleFolderRenamed);
-    return () => {
-      window.removeEventListener('folder-renamed', handleFolderRenamed);
-    };
-  }, [activeDrive]);
+  }, []);
 
   // Đồng bộ các mục đang sao chép vào đúng thư mục hiện tại từ trạng thái Context toàn cục
   const sessionCopyingItems = useMemo(() => {
@@ -434,19 +384,18 @@ function ContentsView() {
     });
   }, [activeCopyingJobs, activeDrive, currentPath, folderSizes]);
 
-  // Gộp chung Thư mục, Ảnh, Video vào một khối duy nhất chuẩn Finder
+  // Gộp chung Thư mục, Ảnh, Video vào một khối duy nhất chuẩn Finder (100% dữ liệu thật từ máy chủ)
   const allItems = useMemo(() => {
     return assembleFinderItems({
       rawFolders,
       pictures,
       videos,
-      sessionCreatedFolders,
       sessionCopyingItems,
       sortBy,
       activeDrive,
       folderSizes,
     });
-  }, [rawFolders, pictures, videos, sessionCreatedFolders, sessionCopyingItems, sortBy, activeDrive, folderSizes]);
+  }, [rawFolders, pictures, videos, sessionCopyingItems, sortBy, activeDrive, folderSizes]);
 
   // Lọc nội dung chỉ trong phạm vi thư mục hiện tại theo searchQuery (đã debounce 250ms)
   const displayItems = useMemo(() => {
