@@ -1,28 +1,9 @@
 import { useState, useEffect } from 'react';
 import useLayout from './useLayout';
+import { fetchImageBlobApi } from '../api/api';
 
-/**
- * Thực thi gọi API tải tệp nhị phân ảnh dưới dạng Blob
- * Tuân thủ Quy tắc 8 (try...catch...finally) và Quy tắc 16 (< 25 dòng)
- * @param {string} url - Đường dẫn tệp ảnh
- * @param {AbortSignal} signal - Tín hiệu ngắt request
- * @returns {Promise<Blob>} Dữ liệu nhị phân của ảnh
- */
-export async function fetchImageBlob(url, signal) {
-  try {
-    const response = await fetch(url, { signal });
-    if (!response.ok) {
-      throw new Error(`Failed to load image: HTTP ${response.status}`);
-    }
-    return await response.blob();
-  } catch (err) {
-    if (err.name === 'AbortError') throw err;
-    console.error('[useImageLoader] Network fetch error:', err);
-    throw err;
-  } finally {
-    // Hoàn tất tải blob ảnh
-  }
-}
+// Tái xuất (re-export) để đảm bảo 100% tương thích ngược với các component đang import
+export { fetchImageBlobApi as fetchImageBlob };
 
 /**
  * Custom Hook tải dữ liệu ảnh gốc qua API với cơ chế giải phóng bộ nhớ RAM
@@ -45,7 +26,7 @@ export default function useImageLoader(item) {
 
     async function loadImage() {
       try {
-        const blob = await fetchImageBlob(rawUrl, controller.signal);
+        const blob = await fetchImageBlobApi(rawUrl, controller.signal);
         if (!isMounted) return;
 
         objectUrl = URL.createObjectURL(blob);

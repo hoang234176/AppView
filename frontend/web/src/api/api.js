@@ -27,6 +27,7 @@ export const MOVE_FOLDER_API = '/api/v1/folder/move';
 export const MOVE_PICTURE_API = '/api/v1/move/picture';
 export const MOVE_VIDEO_API = '/api/v1/move/video';
 export const MOVE_BATCH_API = '/api/v1/move/batch';
+export const STORAGE_DRIVES_API = '/api/v1/storage';
 
 // 2. HTTP METHODS VIẾT HOA
 export const HTTP_METHOD_GET = 'GET';
@@ -37,6 +38,7 @@ export const HTTP_METHOD_DELETE = 'DELETE';
 // 3. TIMEOUTS VIẾT HOA (Facebook & MXH timeout dài 65s)
 export const DEFAULT_HEALTH_TIMEOUT_MS = 5000;
 export const DEFAULT_VERIFY_TIMEOUT_MS = 65000;
+export const DEFAULT_STORAGE_DRIVES_TIMEOUT_MS = 6000;
 export const DEFAULT_TREE_FOLDER_TIMEOUT_MS = 10000;
 export const DEFAULT_FOLDER_CONTENTS_TIMEOUT_MS = 15000;
 export const DEFAULT_FOLDER_STATS_TIMEOUT_MS = 10000;
@@ -1276,8 +1278,84 @@ export async function moveVideoApi(
   }
 }
 
+/**
+ * Lấy danh sách ổ đĩa và thông tin lưu trữ từ Coordinator (/api/v1/storage)
+ * Tuân thủ Quy tắc 8 (try...catch...finally) và Quy tắc 13
+ * @param {string} host - Host hoặc IP Coordinator
+ * @param {string|number} port - Cổng Coordinator
+ * @param {number} timeoutMs - Thời gian chờ tối đa (ms)
+ * @returns {Promise<{ ok: boolean, drives?: Array, error?: string }>}
+ */
+export async function getStorageDrivesApi(
+  host,
+  port,
+  timeoutMs = DEFAULT_STORAGE_DRIVES_TIMEOUT_MS
+) {
+  const targetHost = String(host || '').trim();
+  const targetPort = String(port || '').trim();
+
+  if (!targetHost || !targetPort) {
+    return { ok: false, error: 'Host or Port is not configured' };
+  }
+
+  const url = `http://${targetHost}:${targetPort}${STORAGE_DRIVES_API}`;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetch(url, {
+      method: HTTP_METHOD_GET,
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        error: `Server returned HTTP ${response.status}`,
+      };
+    }
+
+    const data = await response.json();
+    return {
+      ok: true,
+      drives: Array.isArray(data?.drives) ? data.drives : [],
+    };
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      return { ok: false, error: 'Connection timed out while retrieving storage drives' };
+    }
+    return { ok: false, error: err.message || 'Unable to retrieve storage drive information' };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+/**
+ * Tải dữ liệu tệp nhị phân ảnh dưới dạng Blob từ URL
+ * Tuân thủ Quy tắc 8 (try...catch...finally) và Quy tắc 13
+ * @param {string} url - Đường dẫn tệp ảnh
+ * @param {AbortSignal} [signal] - Tín hiệu ngắt request
+ * @returns {Promise<Blob>} Dữ liệu nhị phân Blob của ảnh
+ */
+export async function fetchImageBlobApi(url, signal) {
+  try {
+    const response = await fetch(url, { signal });
+    if (!response.ok) {
+      throw new Error(`Failed to load image: HTTP ${response.status}`);
+    }
+    return await response.blob();
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+    console.error('[fetchImageBlobApi] Network fetch error:', err);
+    throw err;
+  } finally {
+    // Hoàn tất tải dữ liệu blob ảnh
+  }
+}
+
 export default {
   HEALTH_CHECK_API,
+  STORAGE_DRIVES_API,
   VERIFY_COOKIES_API,
   UPDATE_COOKIES_API,
   GET_COOKIE_CONTENT_API,
@@ -1304,6 +1382,7 @@ export default {
   HTTP_METHOD_DELETE,
   DEFAULT_HEALTH_TIMEOUT_MS,
   DEFAULT_VERIFY_TIMEOUT_MS,
+  DEFAULT_STORAGE_DRIVES_TIMEOUT_MS,
   DEFAULT_TREE_FOLDER_TIMEOUT_MS,
   DEFAULT_FOLDER_CONTENTS_TIMEOUT_MS,
   DEFAULT_FOLDER_STATS_TIMEOUT_MS,
@@ -1340,4 +1419,6 @@ export default {
   movePictureApi,
   moveVideoApi,
   moveBatchApi,
+  getStorageDrivesApi,
+  fetchImageBlobApi,
 };

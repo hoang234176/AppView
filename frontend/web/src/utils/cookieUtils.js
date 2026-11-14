@@ -143,10 +143,7 @@ export function evaluateCookieUpdateResult(res, platformName) {
     msg.includes('no cookies') ||
     msg.includes('empty') ||
     msg.includes('not found') ||
-    msg.includes('none') ||
-    msg.includes('trống') ||
-    msg.includes('chưa có') ||
-    msg.includes('không tồn tại');
+    msg.includes('none');
 
   const nextStatus = isEmpty ? 'empty' : 'expired';
   return {

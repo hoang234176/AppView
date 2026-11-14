@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import useLayout from './useLayout';
 import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
+import { getStorageDrivesApi } from '../api/api';
 
 /**
  * Định dạng dung lượng Byte sang chuỗi hiển thị dễ đọc (B, KB, MB, GB, TB)
@@ -84,30 +85,23 @@ export default function useStorageDrives() {
     return resolveCoordinatorHostPort(serverConfig);
   }, [serverConfig]);
 
-  // Nạp snapshot dữ liệu ban đầu qua REST API
+  // Nạp snapshot dữ liệu ban đầu qua REST API (Quy tắc 8, 13)
   const fetchStorageDrives = useCallback(async () => {
     if (!hasServerConnection) return;
     const { host, port } = getCoordinatorHostPort();
     if (!host || !port) return;
-    const url = `http://${host}:${port}/api/v1/storage`;
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 6000);
 
     try {
-      const response = await fetch(url, {
-        method: 'GET',
-        signal: controller.signal,
-      });
-
-      if (!response.ok) {
-        throw new Error(`Server returned HTTP ${response.status}`);
-      }
-
-      const data = await response.json();
-      if (Array.isArray(data?.drives)) {
-        updateSharedDrives(data.drives);
-        setDrives(data.drives);
+      const res = await getStorageDrivesApi(host, port);
+      if (res.ok && Array.isArray(res.drives)) {
+        updateSharedDrives(res.drives);
+        setDrives(res.drives);
+      } else if (!res.ok) {
+        triggerNotification({
+          type: 'error',
+          title: 'Storage Error',
+          message: res.error || 'Unable to retrieve storage drive information.',
+        });
       }
     } catch (err) {
       triggerNotification({
@@ -116,7 +110,6 @@ export default function useStorageDrives() {
         message: err.message || 'Unable to retrieve storage drive information.',
       });
     } finally {
-      clearTimeout(timeoutId);
       setIsLoading(false);
     }
   }, [hasServerConnection, getCoordinatorHostPort, triggerNotification]);
@@ -170,14 +163,16 @@ export default function useStorageDrives() {
 
     const initStorageData = async () => {
       try {
-        const response = await fetch(`http://${host}:${port}/api/v1/storage`);
-        if (!response.ok) {
-          throw new Error(`Server returned HTTP ${response.status}`);
-        }
-        const data = await response.json();
-        if (isMounted && Array.isArray(data?.drives)) {
-          updateSharedDrives(data.drives);
-          setDrives(data.drives);
+        const res = await getStorageDrivesApi(host, port);
+        if (isMounted && res.ok && Array.isArray(res.drives)) {
+          updateSharedDrives(res.drives);
+          setDrives(res.drives);
+        } else if (isMounted && !res.ok) {
+          triggerNotification({
+            type: 'error',
+            title: 'Storage Error',
+            message: res.error || 'Unable to retrieve storage drive information.',
+          });
         }
       } catch (err) {
         if (isMounted) {
