@@ -30,7 +30,7 @@ function SearchPill() {
         onBlur={handleBlurSearch}
         onKeyDown={handleKeyDownSearch}
         tabIndex={isSearchOpen ? 0 : -1}
-        aria-label="Tìm kiếm trong thư mục hiện tại"
+        aria-label="Search current folder"
       />
     </div>
   );

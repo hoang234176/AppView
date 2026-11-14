@@ -506,6 +506,13 @@ export default function usePasteItem() {
           clearCopiedItem,
           triggerNotification,
         });
+      } catch (err) {
+        triggerNotification({
+          type: 'error',
+          title: 'Paste Error',
+          message: err.message || 'An unexpected error occurred while pasting items.',
+        });
+        return false;
       } finally {
         setIsPasting(false);
       }
@@ -531,16 +538,26 @@ export default function usePasteItem() {
         resolution: autoResolution || it.resolution || '',
       }));
 
-      await executeBatchPasteAction({
-        host,
-        port,
-        copiedItems: itemsToProcess,
-        srcDrive: itemsToProcess[0]?.drive || 'HDD',
-        targetDestDrive,
-        targetDestPath,
-        clearCopiedItem,
-        triggerNotification,
-      });
+      try {
+        await executeBatchPasteAction({
+          host,
+          port,
+          copiedItems: itemsToProcess,
+          srcDrive: itemsToProcess[0]?.drive || 'HDD',
+          targetDestDrive,
+          targetDestPath,
+          clearCopiedItem,
+          triggerNotification,
+        });
+      } catch (err) {
+        triggerNotification({
+          type: 'error',
+          title: isCut ? 'Move Error' : 'Paste Error',
+          message: err.message || 'An unexpected error occurred while resuming batch paste.',
+        });
+      } finally {
+        // Hoàn tất chu kỳ tiếp tục dán hàng loạt
+      }
     };
 
     window.addEventListener('resume-batch-paste', handleResumeBatchPaste);

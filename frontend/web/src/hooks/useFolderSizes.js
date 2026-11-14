@@ -87,6 +87,8 @@ export default function useFolderSizes({ rawFolders = [], activeDrive = 'SSD', s
             }
           } catch {
             // Dự phòng kích thước 0 cho từng mục riêng lẻ nếu có lỗi mạng
+          } finally {
+            // Hoàn tất lấy kích thước thư mục đơn
           }
           return { key: `${activeDrive}:${f.path}`, size: 0 };
         });

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import useLayout from './useLayout';
+import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
 
 /**
  * Định dạng dung lượng Byte sang chuỗi hiển thị dễ đọc (B, KB, MB, GB, TB)
@@ -78,28 +79,16 @@ export default function useStorageDrives() {
     };
   }, []);
 
-  // Phân giải host và port của Coordinator
+  // Phân giải host và port của Server từ session state (Quy tắc 9)
   const getCoordinatorHostPort = useCallback(() => {
-    let host = serverConfig?.coordinator?.host?.trim();
-    let port = serverConfig?.coordinator?.port;
-
-    if (!host) {
-      if (typeof window !== 'undefined' && window.location.hostname) {
-        host = window.location.hostname;
-      } else {
-        host = '127.0.0.1';
-      }
-    }
-    if (!port) {
-      port = '8090';
-    }
-    return { host, port };
+    return resolveCoordinatorHostPort(serverConfig);
   }, [serverConfig]);
 
   // Nạp snapshot dữ liệu ban đầu qua REST API
   const fetchStorageDrives = useCallback(async () => {
     if (!hasServerConnection) return;
     const { host, port } = getCoordinatorHostPort();
+    if (!host || !port) return;
     const url = `http://${host}:${port}/api/v1/storage`;
 
     const controller = new AbortController();
@@ -138,6 +127,7 @@ export default function useStorageDrives() {
 
     let isMounted = true;
     const { host, port } = getCoordinatorHostPort();
+    if (!host || !port) return;
 
     const connectWebSocket = () => {
       if (!isMounted) return;

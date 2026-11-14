@@ -1,0 +1,38 @@
+/* ImageViewerLayout.css - Scoped styles cho khung hiển thị ảnh toàn màn hình */
+
+.image-viewer-layout {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background-color: #059669;
+  cursor: default;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  user-select: none;
+  padding: 0;
+  margin: 0;
+}
+
+.image-viewer-layout__img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  padding: 0;
+  margin: 0;
+}
+
+.image-viewer-layout__error {
+  color: #ffffff;
+  font-size: 0.875rem;
+  user-select: none;
+  padding: 0;
+  margin: 0;
+}
+
+.image-viewer-layout__loading {
+  color: #ffffff;
+}

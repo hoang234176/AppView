@@ -2,6 +2,7 @@ import { useLocation, useParams } from 'react-router-dom';
 import useLayout from '../../../../hooks/useLayout';
 import NavPill from './NavPill';
 import MenuIcon from '../../../../assets/icons/MenuIcon';
+import './HeaderLeft.css';
 
 function HeaderLeft() {
   const { toggleSidebar, isMobile, isHeaderTitleVisible } = useLayout();
@@ -31,7 +32,7 @@ function HeaderLeft() {
           type="button"
           onClick={toggleSidebar}
           className="p-1.5 -ml-1 rounded-lg text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-          aria-label="Mở thanh điều hướng"
+          aria-label="Open navigation sidebar"
         >
           <MenuIcon className="w-5 h-5" />
         </button>

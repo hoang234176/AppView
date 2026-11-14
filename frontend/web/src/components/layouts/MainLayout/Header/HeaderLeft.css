@@ -1,0 +1,54 @@
+/* Khu vực bên trái Header (tối đa 40% chiều rộng) */
+.header-left-zone {
+  max-width: 40%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+/* Tiêu đề trang trượt mờ sau nút < > (phong cách macOS đồng bộ SidebarBrand) */
+.header-left-title {
+  display: inline-block;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #111827;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  max-width: 0;
+  opacity: 0;
+  transform: translateX(-8px);
+  transition: opacity 0.25s ease, transform 0.25s ease, max-width 0.25s ease;
+  pointer-events: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:is(.dark, :root.dark) .header-left-title {
+  color: #ffffff;
+}
+
+.header-left-title--visible {
+  opacity: 1;
+  transform: translateX(0);
+  max-width: 150px;
+  pointer-events: auto;
+}
+
+/* Tiêu đề ổ đĩa / thư mục con bên cạnh nút < > */
+.header-left-title--drive {
+  font-size: 18px;
+  opacity: 1;
+  transform: translateX(0);
+  max-width: 350px;
+  min-width: 0;
+  pointer-events: auto;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}

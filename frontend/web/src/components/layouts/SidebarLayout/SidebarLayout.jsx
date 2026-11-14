@@ -148,7 +148,7 @@ function SidebarLayout() {
               type="button"
               onClick={closeSidebar}
               className="p-1.5 rounded-lg text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors shrink-0"
-              aria-label="Đóng thanh điều hướng"
+              aria-label="Close navigation sidebar"
             >
               <XCloseIcon className="w-5 h-5" />
             </button>
@@ -176,7 +176,7 @@ function SidebarLayout() {
             className={`sidebar-resizer ${isResizing ? 'sidebar-resizer--active' : ''}`}
             onMouseDown={startResizing}
             onDoubleClick={resetSidebarWidth}
-            title="Kéo để chỉnh độ rộng (nhấp đúp để đặt lại 25%)"
+            title="Drag to resize (double-click to reset)"
             role="separator"
             aria-orientation="vertical"
           />

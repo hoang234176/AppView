@@ -247,7 +247,7 @@ function MoreButton() {
         ref={buttonRef}
         type="button"
         className={`header-more-btn ${isOpen ? 'header-more-btn--active' : ''}`}
-        aria-label="Tùy chọn khác"
+        aria-label="More options"
         aria-haspopup="true"
         aria-expanded={isOpen}
         onClick={handleToggle}

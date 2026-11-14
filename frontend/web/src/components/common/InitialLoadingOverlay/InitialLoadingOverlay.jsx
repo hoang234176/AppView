@@ -84,7 +84,7 @@ function InitialLoadingOverlay() {
       className={`initial-loading-overlay ${isExiting ? 'initial-loading-overlay--exiting' : ''}`}
       aria-hidden={isExiting}
       role="status"
-      aria-label="Đang khởi động ứng dụng AppView"
+      aria-label="Starting AppView"
     >
       <div className="initial-loading-card">
         <div className="initial-loading-logo-box">

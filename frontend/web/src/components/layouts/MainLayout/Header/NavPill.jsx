@@ -14,8 +14,8 @@ function NavPill() {
         className={`header-nav-square ${canGoBack ? 'header-nav-square--enabled' : 'header-nav-square--disabled'}`}
         onClick={goBack}
         disabled={!canGoBack}
-        aria-label="Lùi lại"
-        title={canGoBack ? 'Lùi lại' : undefined}
+        aria-label="Go back"
+        title={canGoBack ? 'Go back' : undefined}
       >
         <ChevronLeft />
       </button>
@@ -25,8 +25,8 @@ function NavPill() {
         className={`header-nav-square ${canGoForward ? 'header-nav-square--enabled' : 'header-nav-square--disabled'}`}
         onClick={goForward}
         disabled={!canGoForward}
-        aria-label="Tiến tới"
-        title={canGoForward ? 'Tiến tới' : undefined}
+        aria-label="Go forward"
+        title={canGoForward ? 'Go forward' : undefined}
       >
         <ChevronRight />
       </button>

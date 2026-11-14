@@ -3,7 +3,7 @@ import DownloadIcon from '../../../../assets/icons/DownloadIcon';
 
 function DownloadButton() {
   return (
-    <button type="button" className="header-download-btn" aria-label="Tải xuống">
+    <button type="button" className="header-download-btn" aria-label="Downloads">
       <DownloadIcon />
     </button>
   );

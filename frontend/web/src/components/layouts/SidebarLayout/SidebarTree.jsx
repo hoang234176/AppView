@@ -560,7 +560,7 @@ function SidebarTree({ activeDriveId = 'drive-1', isLoading = false }) {
           type="button"
           className={`sidebar-tree-floating-pill sidebar-tree-floating-pill--${floatingDirection}`}
           onClick={handleJumpToSelected}
-          title="Nhấp để cuộn tới thư mục đang chọn"
+          title="Click to scroll to selected folder"
         >
           <span className="sidebar-tree-floating-pill__arrow">
             {floatingDirection === 'above' ? (

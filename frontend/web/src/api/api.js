@@ -69,7 +69,7 @@ export async function checkCoordinatorHealth(host, port, timeoutMs = DEFAULT_HEA
   if (!targetHost || !targetPort) {
     return {
       ok: false,
-      error: 'Thiếu host hoặc port của Server từ phiên làm việc (Session).',
+      error: 'Missing server host or port from session.',
     };
   }
 
@@ -89,7 +89,7 @@ export async function checkCoordinatorHealth(host, port, timeoutMs = DEFAULT_HEA
     if (!response.ok) {
       return {
         ok: false,
-        error: `Server phản hồi lỗi HTTP ${response.status} (${response.statusText || 'Error'})`,
+        error: `Server responded with HTTP ${response.status} (${response.statusText || 'Error'})`,
       };
     }
 
@@ -102,13 +102,13 @@ export async function checkCoordinatorHealth(host, port, timeoutMs = DEFAULT_HEA
     if (err.name === 'AbortError') {
       return {
         ok: false,
-        error: `Hết thời gian kết nối (${Math.round(timeoutMs / 1000)}s). Vui lòng kiểm tra server.`,
+        error: `Connection timed out (${Math.round(timeoutMs / 1000)}s). Please check server.`,
       };
     }
 
     return {
       ok: false,
-      error: err.message || 'Không thể kết nối tới Server. Vui lòng đảm bảo server đang chạy.',
+      error: err.message || 'Unable to connect to server. Please ensure server is running.',
     };
   } finally {
     clearTimeout(timer);
@@ -139,7 +139,7 @@ export async function verifyCookiesApi(
   if (!targetHost || !targetPort) {
     return {
       ok: false,
-      error: 'Thiếu host hoặc port của Server từ phiên làm việc (Session).',
+      error: 'Missing server host or port from session.',
     };
   }
 
@@ -147,7 +147,7 @@ export async function verifyCookiesApi(
   if (!targetPlatform) {
     return {
       ok: false,
-      error: 'Tên nền tảng (platform) là bắt buộc.',
+      error: 'Platform name is required.',
     };
   }
 
@@ -172,7 +172,7 @@ export async function verifyCookiesApi(
     const data = await response.json().catch(() => null);
 
     if (!response.ok) {
-      const errMsg = data?.error || `Server phản hồi mã lỗi HTTP ${response.status}`;
+      const errMsg = data?.error || `Server responded with HTTP ${response.status}`;
       return {
         ok: false,
         valid: false,
@@ -191,14 +191,14 @@ export async function verifyCookiesApi(
       return {
         ok: false,
         valid: false,
-        error: `Quá trình xác thực ${targetPlatform} vượt quá thời gian chờ (${Math.round(timeoutMs / 1000)}s).`,
+        error: `Verification for ${targetPlatform} timed out (${Math.round(timeoutMs / 1000)}s).`,
       };
     }
 
     return {
       ok: false,
       valid: false,
-      error: err.message || 'Lỗi khi gửi yêu cầu kiểm tra cookie tới Server.',
+      error: err.message || 'Error sending cookie verification request to server.',
     };
   } finally {
     clearTimeout(timer);
@@ -226,7 +226,7 @@ export async function updateCookiesApi(
   if (!targetHost || !targetPort) {
     return {
       ok: false,
-      error: 'Thiếu host hoặc port của Server từ phiên làm việc (Session).',
+      error: 'Missing server host or port from session.',
     };
   }
 
@@ -234,7 +234,7 @@ export async function updateCookiesApi(
   if (!targetPlatform) {
     return {
       ok: false,
-      error: 'Tên nền tảng (platform) là bắt buộc.',
+      error: 'Platform name is required.',
     };
   }
 
@@ -258,7 +258,7 @@ export async function updateCookiesApi(
     const data = await response.json().catch(() => null);
 
     if (!response.ok) {
-      const errMsg = data?.error || `Server phản hồi mã lỗi HTTP ${response.status}`;
+      const errMsg = data?.error || `Server responded with HTTP ${response.status}`;
       return {
         ok: false,
         valid: false,
@@ -277,14 +277,14 @@ export async function updateCookiesApi(
       return {
         ok: false,
         valid: false,
-        error: `Quá trình cập nhật ${targetPlatform} vượt quá thời gian chờ (${Math.round(timeoutMs / 1000)}s).`,
+        error: `Update for ${targetPlatform} timed out (${Math.round(timeoutMs / 1000)}s).`,
       };
     }
 
     return {
       ok: false,
       valid: false,
-      error: err.message || 'Lỗi khi gửi yêu cầu cập nhật cookie tới Server.',
+      error: err.message || 'Error sending cookie update request to server.',
     };
   } finally {
     clearTimeout(timer);
@@ -314,7 +314,7 @@ export async function saveCookiesApi(
   if (!targetHost || !targetPort) {
     return {
       ok: false,
-      error: 'Thiếu host hoặc port của Server từ phiên làm việc (Session).',
+      error: 'Missing server host or port from session.',
     };
   }
 
@@ -322,7 +322,7 @@ export async function saveCookiesApi(
   if (!targetPlatform) {
     return {
       ok: false,
-      error: 'Tên nền tảng (platform) là bắt buộc.',
+      error: 'Platform name is required.',
     };
   }
 
@@ -347,7 +347,7 @@ export async function saveCookiesApi(
     const data = await response.json().catch(() => null);
 
     if (!response.ok) {
-      const errMsg = data?.error || `Server phản hồi mã lỗi HTTP ${response.status}`;
+      const errMsg = data?.error || `Server responded with HTTP ${response.status}`;
       return {
         ok: false,
         error: errMsg,
@@ -362,13 +362,13 @@ export async function saveCookiesApi(
     if (err.name === 'AbortError') {
       return {
         ok: false,
-        error: `Quá trình lưu cookie ${targetPlatform} vượt quá thời gian chờ (${Math.round(timeoutMs / 1000)}s).`,
+        error: `Saving cookies for ${targetPlatform} timed out (${Math.round(timeoutMs / 1000)}s).`,
       };
     }
 
     return {
       ok: false,
-      error: err.message || 'Lỗi khi gửi yêu cầu lưu cookie tới Server.',
+      error: err.message || 'Error sending save cookies request to server.',
     };
   } finally {
     clearTimeout(timer);
@@ -395,7 +395,7 @@ export async function getCookieContentApi(
   if (!targetHost || !targetPort) {
     return {
       ok: false,
-      error: 'Thiếu host hoặc port của Server từ phiên làm việc (Session).',
+      error: 'Missing server host or port from session.',
     };
   }
 
@@ -403,7 +403,7 @@ export async function getCookieContentApi(
   if (!targetPlatform) {
     return {
       ok: false,
-      error: 'Tên nền tảng (platform) là bắt buộc.',
+      error: 'Platform name is required.',
     };
   }
 
@@ -425,7 +425,7 @@ export async function getCookieContentApi(
     if (!response.ok) {
       return {
         ok: false,
-        error: data?.error || `Server phản hồi mã lỗi HTTP ${response.status}`,
+        error: data?.error || `Server responded with HTTP ${response.status}`,
       };
     }
 
@@ -438,13 +438,13 @@ export async function getCookieContentApi(
     if (err.name === 'AbortError') {
       return {
         ok: false,
-        error: `Hết thời gian chờ lấy cookie (${Math.round(timeoutMs / 1000)}s).`,
+        error: `Timed out fetching cookies (${Math.round(timeoutMs / 1000)}s).`,
       };
     }
 
     return {
       ok: false,
-      error: err.message || 'Lỗi kết nối khi lấy nội dung cookie.',
+      error: err.message || 'Connection error while fetching cookies.',
     };
   } finally {
     clearTimeout(timer);
@@ -466,7 +466,7 @@ export async function getFolderTreeApi(host, port, drive = '', timeoutMs = DEFAU
   if (!targetHost || !targetPort) {
     return {
       ok: false,
-      error: 'Thiếu host hoặc port của Server.',
+      error: 'Missing server host or port from session.',
     };
   }
 
@@ -487,7 +487,7 @@ export async function getFolderTreeApi(host, port, drive = '', timeoutMs = DEFAU
     if (!response.ok) {
       return {
         ok: false,
-        error: `Server phản hồi lỗi HTTP ${response.status}`,
+        error: `Server responded with HTTP ${response.status}`,
       };
     }
 
@@ -500,12 +500,12 @@ export async function getFolderTreeApi(host, port, drive = '', timeoutMs = DEFAU
     if (err.name === 'AbortError') {
       return {
         ok: false,
-        error: `Hết thời gian tải cây thư mục (${Math.round(timeoutMs / 1000)}s).`,
+        error: `Timed out loading folder tree (${Math.round(timeoutMs / 1000)}s).`,
       };
     }
     return {
       ok: false,
-      error: err.message || 'Không thể lấy cây thư mục từ Server.',
+      error: err.message || 'Failed to load folder tree from server.',
     };
   } finally {
     clearTimeout(timer);
@@ -533,7 +533,7 @@ export async function getFolderContentsApi(
   if (!targetHost || !targetPort) {
     return {
       ok: false,
-      error: 'Thiếu host hoặc port của Server từ phiên làm việc (Session).',
+      error: 'Missing server host or port from session.',
     };
   }
 
@@ -563,7 +563,7 @@ export async function getFolderContentsApi(
     if (!response.ok) {
       return {
         ok: false,
-        error: `Server phản hồi lỗi HTTP ${response.status}`,
+        error: `Server responded with HTTP ${response.status}`,
       };
     }
 
@@ -584,12 +584,12 @@ export async function getFolderContentsApi(
     if (err.name === 'AbortError') {
       return {
         ok: false,
-        error: `Hết thời gian tải nội dung thư mục (${Math.round(timeoutMs / 1000)}s).`,
+        error: `Timed out loading folder contents (${Math.round(timeoutMs / 1000)}s).`,
       };
     }
     return {
       ok: false,
-      error: err.message || 'Không thể lấy nội dung thư mục từ Server.',
+      error: err.message || 'Failed to load folder contents from server.',
     };
   } finally {
     clearTimeout(timer);
@@ -687,7 +687,7 @@ export async function createFolderApi(
   if (!targetHost || !targetPort) {
     return {
       ok: false,
-      error: 'Thiếu host hoặc port của Server từ phiên làm việc (Session).',
+      error: 'Missing server host or port from session.',
     };
   }
 
@@ -695,7 +695,7 @@ export async function createFolderApi(
   if (!name) {
     return {
       ok: false,
-      error: 'Tên thư mục không được để trống.',
+      error: 'Folder name cannot be empty.',
     };
   }
 
@@ -723,25 +723,25 @@ export async function createFolderApi(
     if (!response.ok) {
       return {
         ok: false,
-        error: json?.error || `Server phản hồi lỗi HTTP ${response.status}`,
+        error: json?.error || `Server responded with HTTP ${response.status}`,
       };
     }
 
     return {
       ok: true,
       data: json?.data || json,
-      message: json?.message || 'Đã tạo thư mục thành công',
+      message: json?.message || 'Folder created successfully',
     };
   } catch (err) {
     if (err.name === 'AbortError') {
       return {
         ok: false,
-        error: `Yêu cầu tạo thư mục bị gián đoạn do vượt quá thời gian chờ (${timeoutMs / 1000} giây).`,
+        error: `Create folder request timed out (${timeoutMs / 1000}s).`,
       };
     }
     return {
       ok: false,
-      error: err.message || 'Lỗi kết nối khi gửi yêu cầu tạo thư mục.',
+      error: err.message || 'Connection error while creating folder.',
     };
   } finally {
     clearTimeout(timer);

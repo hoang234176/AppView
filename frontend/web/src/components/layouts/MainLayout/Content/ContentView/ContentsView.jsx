@@ -6,6 +6,7 @@ import useFolderSizes from '../../../../../hooks/useFolderSizes';
 import useLayout from '../../../../../hooks/useLayout';
 import useDragSelect from '../../../../../hooks/useDragSelect';
 import usePasteItem from '../../../../../hooks/usePasteItem';
+import { openMediaViewer, inferMediaType } from '../../../../../hooks/useMediaViewer';
 import Loading from '../../../../common/Loading/Loading';
 import MediaCard from '../../../../common/MediaCard/MediaCard';
 import SelectionBox from '../../../../common/SelectionBox/SelectionBox';
@@ -154,6 +155,37 @@ function assembleFinderItems({
 }
 
 /**
+ * Xử lý phím tắt Space và Enter để mở thư mục hoặc xem nhanh ảnh/video
+ * Tuân thủ Quy tắc 16 (Function Decomposition & Single Purpose)
+ */
+function dispatchOpenMediaShortcut({ e, selectedKeys, displayItems, activeDrive, navigate, openMedia }) {
+  const isSpace = e.key === ' ' || e.code === 'Space';
+  const isEnter = e.key === 'Enter';
+
+  if (!isSpace && !isEnter) return false;
+  if (!selectedKeys || selectedKeys.size === 0) return false;
+
+  const selectedItems = displayItems.filter((i) => selectedKeys.has(i.itemKey));
+  const targetItem = selectedItems[0];
+  if (!targetItem) return false;
+
+  if (isEnter && targetItem.type === 'folder') {
+    e.preventDefault();
+    navigate?.(`/${activeDrive}?path=${encodeURIComponent(targetItem.path)}`);
+    return true;
+  }
+
+  const mediaType = inferMediaType(targetItem);
+  if (mediaType) {
+    e.preventDefault();
+    openMedia?.(targetItem);
+    return true;
+  }
+
+  return false;
+}
+
+/**
  * Điều phối xử lý phím tắt cho Finder View
  * Tuân thủ Quy tắc 8 (try...catch...finally) và Quy tắc 16
  */
@@ -173,9 +205,15 @@ function dispatchFinderShortcuts({
   handlePaste,
   activeDrive,
   currentPath,
+  navigate,
+  openMedia,
 }) {
   try {
     if (shouldBypassShortcut(e)) return;
+
+    if (dispatchOpenMediaShortcut({ e, selectedKeys, displayItems, activeDrive, navigate, openMedia })) {
+      return;
+    }
 
     if (isSelectAllShortcut(e)) {
       e.preventDefault();
@@ -430,7 +468,7 @@ function ContentsView() {
     setSelectedKeys(new Set());
   }, []);
 
-  // Hỗ trợ phím tắt Cmd+A (chọn tất cả), Cmd+C (sao chép), Cmd+X (cắt), Cmd+V (dán vào thư mục hiện tại)
+  // Hỗ trợ phím tắt Cmd+A (chọn tất cả), Cmd+C (sao chép), Cmd+X (cắt), Cmd+V (dán), Space/Enter (mở media/folder)
   useEffect(() => {
     const handleKeyDown = (e) => {
       dispatchFinderShortcuts({
@@ -449,6 +487,8 @@ function ContentsView() {
         handlePaste,
         activeDrive,
         currentPath,
+        navigate,
+        openMedia: openMediaViewer,
       });
     };
 
@@ -456,7 +496,7 @@ function ContentsView() {
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [displayItems, selectedKeys, copyItem, copyItems, copyFolders, cutItem, cutItems, copiedItems, openDeleteFolder, isPasting, handlePaste, activeDrive, currentPath]);
+  }, [displayItems, selectedKeys, copyItem, copyItems, copyFolders, cutItem, cutItems, copiedItems, openDeleteFolder, isPasting, handlePaste, activeDrive, currentPath, navigate]);
 
   const handleItemContextMenu = useCallback((item, e) => {
     dispatchItemContextMenu({
@@ -492,6 +532,10 @@ function ContentsView() {
     e.stopPropagation();
     if (item.type === 'folder') {
       navigate(`/${activeDrive}?path=${encodeURIComponent(item.path)}`);
+      return;
+    }
+    if (inferMediaType(item)) {
+      openMediaViewer(item);
     }
   };
 

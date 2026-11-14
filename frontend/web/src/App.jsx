@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import useLayout from './hooks/useLayout';
 import SidebarLayout from './components/layouts/SidebarLayout/SidebarLayout';
 import MainLayout from './components/layouts/MainLayout/MainLayout';
+import MediaViewerLayout from './components/layouts/MediaViewerLayout/MediaViewerLayout';
 import OverlayLayout from './components/layouts/OverlayLayout/OverlayLayout';
 
 function App() {
@@ -39,6 +40,7 @@ function App() {
     <div className="w-full h-full flex overflow-hidden bg-white text-gray-900 dark:bg-[#1f1f1f] dark:text-white">
       <SidebarLayout />
       <MainLayout />
+      <MediaViewerLayout />
       <OverlayLayout />
     </div>
   );

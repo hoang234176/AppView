@@ -145,6 +145,7 @@ export default function useServerSettings() {
     closeSettings,
     serverConfig,
     setServerConfig,
+    setHasServerConnection,
     triggerNotification,
   } = useLayout();
 
@@ -208,6 +209,7 @@ export default function useServerSettings() {
           ...prev,
           coordinator: { host: targetHost, port: targetPort },
         }));
+        setHasServerConnection(true);
 
         triggerNotification({
           type: 'success',
@@ -225,10 +227,19 @@ export default function useServerSettings() {
         message: result.error || `Unable to connect to server at http://${targetHost}:${targetPort}`,
       });
       return false;
+    } catch (err) {
+      setHostError(true);
+      setPortError(true);
+      triggerNotification({
+        type: 'error',
+        title: 'Connection Error',
+        message: err.message || `Error connecting to server at http://${targetHost}:${targetPort}`,
+      });
+      return false;
     } finally {
       setIsConnecting(false);
     }
-  }, [host, port, setServerConfig, triggerNotification]);
+  }, [host, port, setServerConfig, setHasServerConnection, triggerNotification]);
 
   // Lưu an toàn cấu hình: chỉ lưu khi giá trị server hợp lệ & kết nối thành công
   const saveVerifiedSettings = useCallback(async () => {
@@ -242,6 +253,7 @@ export default function useServerSettings() {
     if (isUnchanged) {
       setHostError(false);
       setPortError(false);
+      setHasServerConnection(true);
     } else {
       const validation = validateHostAndPort(targetHost, targetPort);
       if (!validation.valid) {
@@ -255,29 +267,43 @@ export default function useServerSettings() {
         return false;
       }
 
-      const result = await probeCoordinatorHealth(targetHost, targetPort);
-      if (!result.ok) {
+      try {
+        const result = await probeCoordinatorHealth(targetHost, targetPort);
+        if (!result.ok) {
+          setHostError(true);
+          setPortError(true);
+          triggerNotification({
+            type: 'error',
+            title: 'Cannot Save',
+            message: result.error || `Failed to connect to server at http://${targetHost}:${targetPort}. Settings were not saved.`,
+          });
+          return false;
+        }
+
+        setHostError(false);
+        setPortError(false);
+        setServerConfig((prev) => ({
+          ...prev,
+          coordinator: { host: targetHost, port: targetPort },
+        }));
+        setHasServerConnection(true);
+      } catch (err) {
         setHostError(true);
         setPortError(true);
         triggerNotification({
           type: 'error',
           title: 'Cannot Save',
-          message: result.error || `Failed to connect to server at http://${targetHost}:${targetPort}. Settings were not saved.`,
+          message: err.message || `Error connecting to server at http://${targetHost}:${targetPort}. Settings were not saved.`,
         });
         return false;
+      } finally {
+        // Hoàn tất kiểm tra kết nối trước khi lưu
       }
-
-      setHostError(false);
-      setPortError(false);
-      setServerConfig((prev) => ({
-        ...prev,
-        coordinator: { host: targetHost, port: targetPort },
-      }));
     }
 
     persistServerConfigToStorage(targetHost, targetPort);
     return true;
-  }, [host, port, serverConfig, setServerConfig, triggerNotification]);
+  }, [host, port, serverConfig, setServerConfig, setHasServerConnection, triggerNotification]);
 
   const handleSave = useCallback(async () => {
     if (isSaving) return;

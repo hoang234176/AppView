@@ -63,7 +63,7 @@ function SidebarBrand() {
       <button
         type="button"
         className={`sidebar-brand__settings-btn ${isSettings ? 'sidebar-brand__settings-btn--active' : ''}`}
-        aria-label="Cài đặt"
+        aria-label="Settings"
         onClick={handleSettingClick}
       >
         <SettingsIcon className="sidebar-brand__settings-icon" />

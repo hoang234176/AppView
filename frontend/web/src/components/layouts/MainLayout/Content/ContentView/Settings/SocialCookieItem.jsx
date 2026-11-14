@@ -6,6 +6,7 @@ import RefreshIcon from '../../../../../../assets/icons/RefreshIcon';
 import EditIcon from '../../../../../../assets/icons/EditIcon';
 import TrashIcon from '../../../../../../assets/icons/TrashIcon';
 import XCloseIcon from '../../../../../../assets/icons/XCloseIcon';
+import './SocialCookieItem.css';
 
 function SocialCookieItem({
   platform,

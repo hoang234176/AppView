@@ -45,7 +45,7 @@ function ServerConnectionModalContent() {
             Connect to Server
           </h2>
           <p className="server-modal-desc">
-            AppView requires a connection to the Coordinator server.
+            AppView requires a connection to the Server.
           </p>
           <p className="server-modal-subdesc">
             Enter Host and Port to connect.

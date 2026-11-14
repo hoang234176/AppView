@@ -98,28 +98,14 @@ export function parseNetscapeCookies(rawText) {
 }
 
 /**
- * Lấy host và port của Server Coordinator từ session state hoặc fallback localStorage
+ * Lấy host và port của Server từ session state (serverConfig)
+ * Tuân thủ Quy tắc 9 (Session State Invariant): Không đọc trực tiếp từ localStorage
  * @param {object} serverConfig
  * @returns {{ host: string, port: string }}
  */
 export function resolveCoordinatorHostPort(serverConfig) {
-  let host = serverConfig?.coordinator?.host ? String(serverConfig.coordinator.host).trim() : '';
-  let port = serverConfig?.coordinator?.port ? String(serverConfig.coordinator.port).trim() : '';
-  if (!host || !port) {
-    try {
-      if (typeof window !== 'undefined') {
-        const raw = localStorage.getItem('setting');
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          const coord = parsed?.['connect-server']?.coordinator || parsed?.['connect-server'];
-          if (!host && coord?.host) host = String(coord.host).trim();
-          if (!port && coord?.port) port = String(coord.port).trim();
-        }
-      }
-    } catch {
-      // Bỏ qua lỗi parse
-    }
-  }
+  const host = serverConfig?.coordinator?.host ? String(serverConfig.coordinator.host).trim() : '';
+  const port = serverConfig?.coordinator?.port ? String(serverConfig.coordinator.port).trim() : '';
   return { host, port };
 }
 
@@ -155,8 +141,10 @@ export function evaluateCookieUpdateResult(res, platformName) {
   const msg = (res.message || '').toLowerCase();
   const isEmpty =
     msg.includes('no cookies') ||
-    msg.includes('trống') ||
     msg.includes('empty') ||
+    msg.includes('not found') ||
+    msg.includes('none') ||
+    msg.includes('trống') ||
     msg.includes('chưa có') ||
     msg.includes('không tồn tại');
 

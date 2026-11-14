@@ -58,6 +58,8 @@ async function calculateCacheBytes(cacheName) {
   } catch (err) {
     console.error(`Failed to calculate cache size for ${cacheName}:`, err);
     return 0;
+  } finally {
+    // Hoàn tất chu kỳ tính toán cache bytes
   }
 }
 

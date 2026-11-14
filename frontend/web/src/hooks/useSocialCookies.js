@@ -19,6 +19,7 @@ export { SOCIAL_PLATFORMS, parseNetscapeCookies };
 // Trạng thái lưu trữ Cookies theo phiên làm việc (Session) trong bộ nhớ RAM
 let hasCheckedSessionCookies = false;
 let sessionCookiesData = null;
+let activeCheckPromise = null;
 
 /**
  * Kiểm tra tính hợp lệ sơ bộ của chuỗi Cookie nháp dán vào drawer
@@ -141,6 +142,64 @@ async function executeRemoteCookieSave({ host, port, platformId, rawInput, platf
 }
 
 /**
+ * Điều phối gọi API cập nhật cookie cho một nền tảng tới Coordinator
+ * Tuân thủ Quy tắc 8 (try...catch...finally), Quy tắc 13 và Quy tắc 16
+ */
+async function executeRemoteCookieUpdate({ host, port, platformId, platformName }) {
+  try {
+    const res = await updateCookiesApi(host, port, platformId, DEFAULT_VERIFY_TIMEOUT_MS);
+    const evalRes = evaluateCookieUpdateResult(res, platformName);
+    return { ok: true, nextStatus: evalRes.nextStatus, notification: evalRes.notification };
+  } catch (err) {
+    return {
+      ok: false,
+      nextStatus: 'empty',
+      notification: {
+        type: 'error',
+        title: 'Update Failed',
+        message: err.message || `Connection error while updating ${platformName}.`,
+      },
+    };
+  } finally {
+    // Hoàn tất chu kỳ gọi API cập nhật cookie
+  }
+}
+
+/**
+ * Điều phối kiểm tra cập nhật đồng thời cho toàn bộ danh sách mạng xã hội (Session Singleton)
+ * Tuân thủ Quy tắc 8, Quy tắc 9 (RAM Session), Quy tắc 13 và Quy tắc 16
+ */
+function runAllPlatformsCookieCheck({ host, port, onPlatformStart, onPlatformDone }) {
+  if (activeCheckPromise) {
+    return activeCheckPromise;
+  }
+
+  activeCheckPromise = (async () => {
+    try {
+      await Promise.allSettled(
+        SOCIAL_PLATFORMS.map(async (platform) => {
+          onPlatformStart?.(platform.id);
+          const result = await executeRemoteCookieUpdate({
+            host,
+            port,
+            platformId: platform.id,
+            platformName: platform.name,
+          });
+          onPlatformDone?.(platform.id, result.nextStatus);
+        })
+      );
+      hasCheckedSessionCookies = true;
+    } catch {
+      // Bỏ qua lỗi tổng thể vì từng platform đã có try...catch riêng
+    } finally {
+      activeCheckPromise = null;
+    }
+  })();
+
+  return activeCheckPromise;
+}
+
+/**
  * Custom Hook quản lý dữ liệu và tương tác Cookie của các mạng xã hội
  * Tuân thủ Quy tắc 8, 9, 10, 14, 15 và 16 của frontend/web/AGENTS.md
  */
@@ -247,33 +306,36 @@ export default function useSocialCookies() {
         [platformId]: { ...prev[platformId], status: 'updating' },
       }));
 
-      let nextStatus = 'empty';
-      let notification = null;
-
       try {
-        const res = await updateCookiesApi(host, port, platformId, DEFAULT_VERIFY_TIMEOUT_MS);
-        const evalRes = evaluateCookieUpdateResult(res, platformName);
-        nextStatus = evalRes.nextStatus;
-        if (showToast) {
-          notification = evalRes.notification;
+        const result = await executeRemoteCookieUpdate({
+          host,
+          port,
+          platformId,
+          platformName,
+        });
+
+        setCookiesData((prev) => ({
+          ...prev,
+          [platformId]: { ...prev[platformId], status: result.nextStatus },
+        }));
+
+        if (showToast && result.notification) {
+          triggerNotification(result.notification);
         }
       } catch (err) {
-        nextStatus = 'empty';
+        setCookiesData((prev) => ({
+          ...prev,
+          [platformId]: { ...prev[platformId], status: 'empty' },
+        }));
         if (showToast) {
-          notification = {
+          triggerNotification({
             type: 'error',
             title: 'Update Failed',
             message: err.message || `Connection error while updating ${platformName}.`,
-          };
+          });
         }
       } finally {
-        setCookiesData((prev) => ({
-          ...prev,
-          [platformId]: { ...prev[platformId], status: nextStatus },
-        }));
-        if (notification) {
-          triggerNotification(notification);
-        }
+        // Hoàn tất chu kỳ cập nhật một nền tảng
       }
     },
     [getCoordinatorHostPort, setCookiesData, triggerNotification]
@@ -281,37 +343,45 @@ export default function useSocialCookies() {
 
   // Tự động kiểm tra/cập nhật trạng thái cookies cho các mạng xã hội khi Server đã kết nối (duy nhất 1 lần trong phiên)
   useEffect(() => {
-    if (!hasServerConnection || hasCheckedSessionCookies) return;
+    if (!hasServerConnection || hasCheckedSessionCookies) {
+      return;
+    }
+
+    const { host, port } = getCoordinatorHostPort();
+    if (!host || !port) return;
 
     let isMounted = true;
 
-    const checkAllPlatformCookies = async () => {
-      try {
-        await Promise.allSettled(
-          SOCIAL_PLATFORMS.map((platform) => updatePlatformCookie(platform.id, false))
-        );
-        hasCheckedSessionCookies = true;
-      } catch (err) {
+    const promise = runAllPlatformsCookieCheck({
+      host,
+      port,
+      onPlatformStart: (platformId) => {
         if (isMounted) {
-          triggerNotification({
-            type: 'error',
-            title: 'Connection Error',
-            message: err.message || 'Error checking social cookies.',
-          });
+          setIsInitialChecking(true);
         }
-      } finally {
-        if (isMounted) {
-          setIsInitialChecking(false);
-        }
-      }
-    };
+        setCookiesData((prev) => ({
+          ...prev,
+          [platformId]: { ...prev[platformId], status: 'updating' },
+        }));
+      },
+      onPlatformDone: (platformId, nextStatus) => {
+        setCookiesData((prev) => ({
+          ...prev,
+          [platformId]: { ...prev[platformId], status: nextStatus },
+        }));
+      },
+    });
 
-    checkAllPlatformCookies();
+    promise.finally(() => {
+      if (isMounted) {
+        setIsInitialChecking(false);
+      }
+    });
 
     return () => {
       isMounted = false;
     };
-  }, [hasServerConnection, updatePlatformCookie, triggerNotification]);
+  }, [hasServerConnection, getCoordinatorHostPort, setCookiesData]);
 
   // Mở/đóng drawer nhập cookie (nội dung ô nhập luôn luôn là rỗng để người dùng dán vào)
   const handleToggleDrawer = useCallback((platformId) => {
@@ -406,6 +476,14 @@ export default function useSocialCookies() {
         setDraftErrors((prev) => ({ ...prev, [platformId]: !verifyRes.ok }));
         setReadyToSaveState((prev) => ({ ...prev, [platformId]: verifyRes.ok }));
         triggerNotification(verifyRes.notification);
+      } catch (err) {
+        setDraftErrors((prev) => ({ ...prev, [platformId]: true }));
+        setReadyToSaveState((prev) => ({ ...prev, [platformId]: false }));
+        triggerNotification({
+          type: 'error',
+          title: 'Check Error',
+          message: err.message || `An unexpected error occurred while checking cookies for ${platformName}.`,
+        });
       } finally {
         setCheckingDraftPlatformId(null);
       }
@@ -475,6 +553,13 @@ export default function useSocialCookies() {
         }));
         triggerNotification(saveRes.notification);
         setEditingPlatformId(null);
+      } catch (err) {
+        setDraftErrors((prev) => ({ ...prev, [platformId]: true }));
+        triggerNotification({
+          type: 'error',
+          title: 'Save Error',
+          message: err.message || `An unexpected error occurred while saving cookies for ${platformName}.`,
+        });
       } finally {
         setSavingPlatformId(null);
       }

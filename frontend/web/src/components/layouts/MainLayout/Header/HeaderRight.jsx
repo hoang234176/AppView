@@ -2,6 +2,7 @@ import useLayout from '../../../../hooks/useLayout';
 import MoreButton from './MoreButton';
 import DownloadButton from './DownloadButton';
 import SearchPill from './SearchPill';
+import './HeaderRight.css';
 
 function HeaderRight() {
   const { isHeaderRightExiting } = useLayout();

@@ -27,7 +27,7 @@
 
 ## 4. Quy tắc Responsive & Đa Nền Tảng (Mobile, Tablet, Windows)
 - **Quản lý trạng thái Provider tại Root**: Toàn bộ Root Providers (`ThemeProvider`, `LayoutProvider`) được đặt tại [main.jsx](file:///Users/hoang/Projects/AppView/frontend/web/src/main.jsx) bọc ngoài `<App />`, giữ cho [App.jsx](file:///Users/hoang/Projects/AppView/frontend/web/src/App.jsx) thuần khiết làm Application Shell.
-- **Desktop (>= 768px)**: Sidebar mặc định chiếm `22%` chiều ngang khung app (cho phép kéo giãn tùy chỉnh từ tối thiểu `12%` đến tối đa `60%`, nhấp đúp vào thanh phân cách để khôi phục về `22%`).
+- **Desktop (>= 768px)**: Sidebar mặc định chiếm `25%` chiều ngang khung app (cho phép kéo giãn tùy chỉnh từ tối thiểu `15%` đến tối đa `40%`, nhấp đúp vào thanh phân cách để khôi phục về `25%`).
 - **Mobile & Tablet (< 768px)**:
   - Sidebar tự động chuyển thành Drawer trượt từ cạnh trái với hiệu ứng animation mượt mà.
   - Khi mở Drawer, hiển thị lớp phủ mờ (`.sidebar-overlay`) phía sau; nhấp vào overlay hoặc nút đóng sẽ thu Sidebar lại.
@@ -118,7 +118,7 @@
   - Bắt buộc kiểm tra và loại bỏ hoàn toàn các hàm không gọi, biến không dùng, import thư viện thừa (`no-unused-vars`) và các class/thuộc tính CSS rác không còn sử dụng.
   - Trước khi kết thúc bất kỳ thay đổi nào trên web, **bắt buộc chạy `npm run lint`** để quét sạch toàn bộ lỗi tham chiếu biến trước khi khởi tạo (TDZ/ReferenceError), lỗi React Hooks và mã rác, đảm bảo kết quả linting trả về 0 errors và 0 warnings.
 - **Không lưu trữ dữ liệu Mock rác trong mã nguồn**: Tuyệt đối không để lại các biến, hằng số mock rỗng (như `SAMPLE_MOCK_COOKIES`) hay dữ liệu giả lập không còn sử dụng trong mã nguồn production.
-- **Tập trung hóa cổng giao tiếp API**: Toàn bộ các API calls và hằng số endpoint của Coordinator được quản lý tập trung và duy nhất tại `src/api/apiCoordinator.js`. Không tạo các file proxy/re-export dư thừa (như `coordinatorApi.js`).
+- **Tập trung hóa cổng giao tiếp API**: Toàn bộ các API calls và hằng số endpoint của Coordinator được quản lý tập trung và duy nhất tại `src/api/api.js`. Không tạo các file proxy/re-export dư thừa (như `apiCoordinator.js`).
 - **Không giữ các file CSS rỗng**: Mọi file `.css` phải gắn liền với component đang hoạt động và có nội dung styling thực tế. Không để lại các file stylesheet rỗng (chỉ chứa comment) trong ứng dụng.
 - **Icon thuần khiết**: 100% icon bắt buộc là component tách biệt trong `src/assets/icons/`, tái sử dụng tối đa các icon đã có (như `XCloseIcon`), nghiêm cấm viết thẻ `<svg>` inline trong JSX.
 

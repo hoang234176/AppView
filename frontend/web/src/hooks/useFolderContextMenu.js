@@ -41,62 +41,68 @@ async function dispatchContextMenuAction({
 }) {
   if (!folder) return;
 
-  switch (actionKey) {
-    case 'cut':
-      if (selectedItems.length > 1) {
-        cutItems?.(selectedItems);
-      } else {
-        cutItem?.(folder);
-      }
-      break;
+  try {
+    switch (actionKey) {
+      case 'cut':
+        if (selectedItems.length > 1) {
+          cutItems?.(selectedItems);
+        } else {
+          cutItem?.(folder);
+        }
+        break;
 
-    case 'copy':
-      if (selectedItems.length > 1) {
-        const doCopy = copyItems || copyFolders;
-        doCopy?.(selectedItems);
-      } else if (copyItem) {
-        copyItem(folder);
-      } else if (copyToClipboard) {
-        copyToClipboard(folder);
-      }
-      break;
+      case 'copy':
+        if (selectedItems.length > 1) {
+          const doCopy = copyItems || copyFolders;
+          doCopy?.(selectedItems);
+        } else if (copyItem) {
+          copyItem(folder);
+        } else if (copyToClipboard) {
+          copyToClipboard(folder);
+        }
+        break;
 
-    case 'paste':
-      if (!canPaste || isPasting) return;
-      try {
-        const targetDrive = folder.drive || 'HDD';
-        const targetPath = folder.path || '';
-        await handlePaste(targetDrive, targetPath);
-      } catch {
-        // Lỗi đã được xử lý an toàn và thông báo trong usePasteItem
-      } finally {
-        // Hoàn tất chu kỳ gọi paste từ Context Menu
-      }
-      break;
+      case 'paste':
+        if (!canPaste || isPasting) return;
+        try {
+          const targetDrive = folder.drive || 'HDD';
+          const targetPath = folder.path || '';
+          await handlePaste(targetDrive, targetPath);
+        } catch {
+          // Lỗi đã được xử lý an toàn và thông báo trong usePasteItem
+        } finally {
+          // Hoàn tất chu kỳ gọi paste từ Context Menu
+        }
+        break;
 
-    case 'rename':
-      if (!folder.type || folder.type === 'folder') {
-        openRenameFolder?.(folder);
-      }
-      break;
+      case 'rename':
+        if (!folder.type || folder.type === 'folder') {
+          openRenameFolder?.(folder);
+        }
+        break;
 
-    case 'info':
-      openGetInfo?.(folder);
-      break;
+      case 'info':
+        openGetInfo?.(folder);
+        break;
 
-    case 'delete':
-      if (selectedItems && selectedItems.length > 1) {
-        openDeleteFolder?.({
-          items: selectedItems,
-          drive: folder.drive,
-        });
-      } else {
-        openDeleteFolder?.(folder);
-      }
-      break;
+      case 'delete':
+        if (selectedItems && selectedItems.length > 1) {
+          openDeleteFolder?.({
+            items: selectedItems,
+            drive: folder.drive,
+          });
+        } else {
+          openDeleteFolder?.(folder);
+        }
+        break;
 
-    default:
-      break;
+      default:
+        break;
+    }
+  } catch (err) {
+    console.error('[dispatchContextMenuAction] Error executing action:', err);
+  } finally {
+    // Hoàn tất điều phối hành động Context Menu
   }
 }
 
@@ -194,23 +200,29 @@ export default function useFolderContextMenu() {
   const handleAction = useCallback(
     async (actionKey, folder) => {
       handleClose();
-      await dispatchContextMenuAction({
-        actionKey,
-        folder,
-        selectedItems,
-        cutItem,
-        cutItems,
-        copyItem,
-        copyItems,
-        copyFolders,
-        copyToClipboard,
-        canPaste,
-        isPasting,
-        handlePaste,
-        openRenameFolder,
-        openGetInfo,
-        openDeleteFolder,
-      });
+      try {
+        await dispatchContextMenuAction({
+          actionKey,
+          folder,
+          selectedItems,
+          cutItem,
+          cutItems,
+          copyItem,
+          copyItems,
+          copyFolders,
+          copyToClipboard,
+          canPaste,
+          isPasting,
+          handlePaste,
+          openRenameFolder,
+          openGetInfo,
+          openDeleteFolder,
+        });
+      } catch (err) {
+        console.error('[useFolderContextMenu] Error dispatching context menu action:', err);
+      } finally {
+        // Hoàn tất xử lý hành động từ Context Menu
+      }
     },
     [handleClose, selectedItems, cutItem, cutItems, copyItem, copyItems, copyFolders, copyToClipboard, canPaste, isPasting, handlePaste, openRenameFolder, openGetInfo, openDeleteFolder]
   );

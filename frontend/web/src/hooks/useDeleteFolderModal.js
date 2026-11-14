@@ -127,22 +127,31 @@ export function validateDeleteTarget(targetInfo) {
  * Tuân thủ Quy tắc 8 (try...catch...finally) và Quy tắc 16 (Execution Helper)
  */
 export async function executeDeleteRequest({ host, port, targetInfo }) {
-  if (targetInfo.isBatch) {
-    const payload = {
-      drive: targetInfo.drive,
-      items: targetInfo.items.map((it) => ({
-        path: it.path,
-        type: it.type,
-      })),
-    };
-    return await deleteBatchApi(host, port, payload);
-  }
+  try {
+    if (targetInfo.isBatch) {
+      const payload = {
+        drive: targetInfo.drive,
+        items: targetInfo.items.map((it) => ({
+          path: it.path,
+          type: it.type,
+        })),
+      };
+      return await deleteBatchApi(host, port, payload);
+    }
 
-  const { deleteFn } = resolveDeleteItemConfig(targetInfo.type);
-  return await deleteFn(host, port, {
-    drive: targetInfo.drive,
-    path: targetInfo.path,
-  });
+    const { deleteFn } = resolveDeleteItemConfig(targetInfo.type);
+    return await deleteFn(host, port, {
+      drive: targetInfo.drive,
+      path: targetInfo.path,
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      error: err.message || 'Error executing delete request.',
+    };
+  } finally {
+    // Hoàn tất chu kỳ gọi API xóa
+  }
 }
 
 /**

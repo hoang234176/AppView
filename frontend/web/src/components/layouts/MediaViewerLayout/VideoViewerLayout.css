@@ -1,0 +1,16 @@
+/* VideoViewerLayout.css - Scoped styles cho khung hiển thị video toàn màn hình */
+
+.video-viewer-layout {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background-color: #2563eb;
+  cursor: default;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  user-select: none;
+  padding: 0;
+  margin: 0;
+}
