@@ -4,27 +4,8 @@ import useLayout from '../../../hooks/useLayout';
 import FolderPreviewIcon from '../../../assets/icons/FolderPreviewIcon';
 import FoldedDocIcon from '../../../assets/icons/FoldedDocIcon';
 import PlayIcon from '../../../assets/icons/PlayIcon';
+import { formatMediaDisplayName, sanitizeMediaUrl } from '../../../utils/mediaUtils';
 import './MediaCard.css';
-
-/**
- * Rút gọn tên 1 dòng dạng: tên....đuôi (giữ nguyên phần mở rộng)
- * Ví dụ: "[Facebook]_#cosplay #asiangirl.mp4" -> "[Facebook]_#co....mp4"
- */
-function formatDisplayName(name, isFolder) {
-  if (!name) return '';
-  if (isFolder) return name;
-
-  const lastDotIdx = name.lastIndexOf('.');
-  if (lastDotIdx > 0 && lastDotIdx < name.length - 1) {
-    const ext = name.slice(lastDotIdx);
-    const base = name.slice(0, lastDotIdx);
-    const maxBaseLen = 10;
-    if (base.length > maxBaseLen) {
-      return `${base.slice(0, maxBaseLen)}....${ext}`;
-    }
-  }
-  return name;
-}
 
 /**
  * MediaCard - Component hiển thị Thư mục / Hình ảnh / Video
@@ -57,10 +38,27 @@ function MediaCard({ item, isSelected = false, onClick, onDoubleClick, onSelect,
   const isPicture = item?.type === 'picture';
   const isCopying = Boolean(item?.isCopying);
 
-  const hasThumb = Boolean(item?.thumbnail_url || item?.url) && !imgError;
+  const rawThumb = item?.thumbnail_url || item?.url;
+  const rawVideoThumb = item?.thumbnail_url;
+  const rawPreviews = item?.previews;
+
+  const sanitizedThumb = useMemo(() => {
+    return sanitizeMediaUrl(rawThumb);
+  }, [rawThumb]);
+
+  const sanitizedVideoThumb = useMemo(() => {
+    return sanitizeMediaUrl(rawVideoThumb);
+  }, [rawVideoThumb]);
+
+  const sanitizedPreviews = useMemo(() => {
+    if (!Array.isArray(rawPreviews)) return [];
+    return rawPreviews.map((url) => sanitizeMediaUrl(url));
+  }, [rawPreviews]);
+
+  const hasThumb = Boolean(sanitizedThumb) && !imgError;
 
   const displayName = useMemo(() => {
-    return formatDisplayName(item?.name, isFolder);
+    return formatMediaDisplayName(item?.name, isFolder);
   }, [item?.name, isFolder]);
 
   if (!item) return null;
@@ -108,7 +106,7 @@ function MediaCard({ item, isSelected = false, onClick, onDoubleClick, onSelect,
           <div className="media-card__folder-wrapper">
             <div className={`media-card__folder-icon-container ${isCopying ? 'media-card__folder-icon-container--copying' : ''}`}>
               <FolderPreviewIcon
-                previews={item.previews}
+                previews={sanitizedPreviews}
                 isVisible={isVisible}
                 onContextMenu={handleItemContextMenu}
               />
@@ -132,7 +130,7 @@ function MediaCard({ item, isSelected = false, onClick, onDoubleClick, onSelect,
               {hasThumb ? (
                 isVisible ? (
                   <img
-                    src={item.thumbnail_url || item.url}
+                    src={sanitizedThumb}
                     alt={item.name}
                     loading="lazy"
                     className="media-card__img"
@@ -165,7 +163,7 @@ function MediaCard({ item, isSelected = false, onClick, onDoubleClick, onSelect,
                 isVisible ? (
                   <div className="media-card__video-wrapper">
                     <img
-                      src={item.thumbnail_url}
+                      src={sanitizedVideoThumb}
                       alt={item.name}
                       loading="lazy"
                       className="media-card__img"

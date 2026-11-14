@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import useLayout from './useLayout';
 import { fetchImageBlobApi } from '../api/api';
+import { sanitizeMediaUrl } from '../utils/mediaUtils';
 
 // Tái xuất (re-export) để đảm bảo 100% tương thích ngược với các component đang import
 export { fetchImageBlobApi as fetchImageBlob };
@@ -12,13 +13,16 @@ export { fetchImageBlobApi as fetchImageBlob };
  */
 export default function useImageLoader(item) {
   const { triggerNotification } = useLayout();
-  const rawUrl = item?.url || item?.thumbnail_url;
+  const cleanUrl = useMemo(() => {
+    return sanitizeMediaUrl(item?.url || item?.thumbnail_url);
+  }, [item?.url, item?.thumbnail_url]);
+
   const [imageSrc, setImageSrc] = useState(null);
-  const [isLoading, setIsLoading] = useState(() => Boolean(rawUrl));
-  const [error, setError] = useState(() => (rawUrl ? null : 'No image URL available'));
+  const [isLoading, setIsLoading] = useState(() => Boolean(cleanUrl));
+  const [error, setError] = useState(() => (cleanUrl ? null : 'No image URL available'));
 
   useEffect(() => {
-    if (!rawUrl) return;
+    if (!cleanUrl) return;
 
     let isMounted = true;
     let objectUrl = null;
@@ -26,7 +30,7 @@ export default function useImageLoader(item) {
 
     async function loadImage() {
       try {
-        const blob = await fetchImageBlobApi(rawUrl, controller.signal);
+        const blob = await fetchImageBlobApi(cleanUrl, controller.signal);
         if (!isMounted) return;
 
         objectUrl = URL.createObjectURL(blob);
@@ -56,7 +60,7 @@ export default function useImageLoader(item) {
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [rawUrl, triggerNotification]);
+  }, [cleanUrl, triggerNotification]);
 
   return {
     imageSrc,

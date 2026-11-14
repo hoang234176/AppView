@@ -162,3 +162,17 @@
   - Luôn trả về kết quả chuẩn hóa dạng object: `{ ok: boolean, data?: any, error?: string }` (100% Tiếng Anh chuẩn theo Quy tắc 14), tuyệt đối không để lọt lỗi unhandled rejection làm crash ứng dụng.
 - **WebSocket Singleton Invariant**:
   - Mọi kết nối thời gian thực tới Coordinator (`/ws/events`) bắt buộc được quản lý duy nhất qua Singleton `eventsService.js`. Nghiêm cấm các Hooks hoặc Component tự mở thêm kết nối `new WebSocket()` riêng lẻ.
+
+## 18. Quy tắc Chuẩn hóa Đường dẫn & Tên tệp Unicode / CJK / Ký tự đặc biệt (Path Sanitization & Unicode-Safe Invariant)
+- **Chuẩn hóa URL tài nguyên Media qua `src/utils/mediaUtils.js` (Sanitized Media URLs)**:
+  - Mọi đường dẫn URL tài nguyên (Ảnh gốc, Video gốc, Thumbnail ảnh, Poster video, và mảng `previews` của Thư mục) trước khi truyền vào thẻ HTML/DOM (`<img>`, `<video>`, `fetch()`) bắt buộc phải được bọc qua hàm `sanitizeMediaUrl`.
+  - Phải xử lý an toàn các ký tự đặc biệt nguy hiểm (`#`, `?`, khoảng trắng, `%`, `&`, `+`) và ký tự đa byte (tiếng Trung, Nhật, Hàn, Emoji) để trình duyệt không hiểu nhầm dấu `#` là URL fragment gây lỗi mạng `404 Not Found`.
+  - Cơ chế mã hóa đường dẫn phải đạt tính lũy đẳng (Idempotent / Anti-double-encoding): nếu phân đoạn đường dẫn đã được percent-encode trước đó (như `%20`, `%E4%BD%A0`), tuyệt đối không được mã hóa đè thành `%2520` hay `%25E4`.
+- **Rút gọn tên hiển thị an toàn Unicode (Unicode-Safe Truncation)**:
+  - Tuyệt đối không dùng `slice` theo UTF-16 code units đơn thuần để cắt ngắn tên tệp chứa ký tự đa byte hoặc Emoji, tránh làm đứt cụm surrogate pairs gây ra lỗi ký tự ô vuông hỏng.
+  - Toàn bộ việc định dạng tên hiển thị thu gọn trên thẻ Card (macOS Finder Icon View) bắt buộc sử dụng `formatMediaDisplayName` từ `src/utils/mediaUtils.js` (dựa trên `Array.from` duyệt theo code points / graphemes thực tế).
+  - Tên Thư mục được giữ nguyên vẹn ký tự, không áp dụng cắt đuôi mở rộng như tệp tin.
+- **Tập trung hóa xác thực tên tệp & thư mục (Centralized Filesystem Validation)**:
+  - Nghiêm cấm viết lặp lại regex kiểm tra tên tệp/thư mục cục bộ trong các Hooks hoặc Components.
+  - Mọi thao tác Tạo mới hoặc Đổi tên thư mục/tệp bắt buộc dùng chung hàm `validateFileSystemName(name, itemType)` trong `src/utils/mediaUtils.js`.
+  - Hàm xác thực chặn đúng 9 ký tự cấm của hệ điều hành (`\ / : * ? " < > |`), đồng thời bảo toàn và cho phép đầy đủ tiếng Trung, Nhật, Hàn, Unicode, dấu cách, `#`, `@`, `-`, `_`, `[`, `]`, `(`, `)`.

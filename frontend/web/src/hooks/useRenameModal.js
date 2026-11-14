@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import useLayout from './useLayout';
 import { renameFolderApi } from '../api/api';
 import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
+import { validateFileSystemName } from '../utils/mediaUtils';
 
 /**
  * Kiểm tra tính hợp lệ của thao tác đổi tên thư mục
@@ -12,13 +13,11 @@ import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
  * @returns {{ valid: boolean, shouldSubmit: boolean, error?: string, trimmed: string }}
  */
 export function validateRenameFolderInput(newName, originalName, targetPath) {
-  const trimmed = String(newName || '').trim();
-  if (!trimmed) {
-    return { valid: false, shouldSubmit: false, error: 'Folder name cannot be empty.', trimmed: '' };
+  const check = validateFileSystemName(newName, 'Folder');
+  if (!check.valid) {
+    return { valid: false, shouldSubmit: false, error: check.error, trimmed: check.trimmed };
   }
-  if (/[\\/:*?"<>|]/.test(trimmed)) {
-    return { valid: false, shouldSubmit: false, error: 'Folder name cannot contain characters \\ / : * ? " < > |', trimmed };
-  }
+  const { trimmed } = check;
   if (trimmed === originalName) {
     return { valid: true, shouldSubmit: false, trimmed };
   }

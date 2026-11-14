@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import useLayout from './useLayout';
 import { createFolderApi } from '../api/api';
 import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
+import { validateFileSystemName } from '../utils/mediaUtils';
 
 /**
  * Kiểm tra tính hợp lệ của tên thư mục mới
@@ -10,14 +11,7 @@ import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
  * @returns {{ valid: boolean, error?: string, trimmed: string }}
  */
 export function validateNewFolderName(name) {
-  const trimmed = String(name || '').trim();
-  if (!trimmed) {
-    return { valid: false, error: 'Folder name cannot be empty.', trimmed: '' };
-  }
-  if (/[\\/:*?"<>|]/.test(trimmed)) {
-    return { valid: false, error: 'Folder name cannot contain characters \\ / : * ? " < > |', trimmed };
-  }
-  return { valid: true, trimmed };
+  return validateFileSystemName(name, 'Folder');
 }
 
 /**
