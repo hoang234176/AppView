@@ -1,6 +1,6 @@
 import useMediaViewer from '../../../hooks/useMediaViewer';
-import ImageViewerLayout from './ImageViewerLayout';
-import VideoViewerLayout from './VideoViewerLayout';
+import ImageViewerLayout from './Photo/ImageViewerLayout';
+import VideoViewerLayout from './Video/VideoViewerLayout';
 
 /**
  * MediaViewerLayout - Tầng hiển thị Media toàn màn hình (z-index: 2000)

@@ -1,10 +1,10 @@
-import ServerConnectionModal from '../ServerConnectionModal/ServerConnectionModal';
-import NotificationLayout from '../NotificationLayout/NotificationLayout';
-import NewFolderModal from '../NewFolderModal/NewFolderModal';
-import RenameModal from '../RenameModal/RenameModal';
-import GetInfoModal from '../GetInfoModal/GetInfoModal';
-import DeleteFolderModal from '../DeleteFolderModal/DeleteFolderModal';
-import ConflictModal from '../ConflictModal/ConflictModal';
+import ServerConnectionModal from './ServerConnectionModal/ServerConnectionModal';
+import NotificationLayout from './NotificationLayout/NotificationLayout';
+import NewFolderModal from './NewFolderModal/NewFolderModal';
+import RenameModal from './RenameModal/RenameModal';
+import GetInfoModal from './GetInfoModal/GetInfoModal';
+import DeleteFolderModal from './DeleteFolderModal/DeleteFolderModal';
+import ConflictModal from './ConflictModal/ConflictModal';
 import FolderContextMenu from '../../common/FolderContextMenu/FolderContextMenu';
 import InitialLoadingOverlay from '../../common/InitialLoadingOverlay/InitialLoadingOverlay';
 

@@ -1,6 +1,6 @@
-import useDeleteFolderModal from '../../../hooks/useDeleteFolderModal';
-import TrashIcon from '../../../assets/icons/TrashIcon';
-import Loading from '../../common/Loading/Loading';
+import useDeleteFolderModal from '../../../../hooks/useDeleteFolderModal';
+import TrashIcon from '../../../../assets/icons/TrashIcon';
+import Loading from '../../../common/Loading/Loading';
 import './DeleteFolderModal.css';
 
 /**

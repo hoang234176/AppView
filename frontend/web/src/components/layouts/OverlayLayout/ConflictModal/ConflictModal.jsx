@@ -1,5 +1,5 @@
-import useConflictModal from '../../../hooks/useConflictModal';
-import AlertCircleIcon from '../../../assets/icons/AlertCircleIcon';
+import useConflictModal from '../../../../hooks/useConflictModal';
+import AlertCircleIcon from '../../../../assets/icons/AlertCircleIcon';
 import './ConflictModal.css';
 
 /**

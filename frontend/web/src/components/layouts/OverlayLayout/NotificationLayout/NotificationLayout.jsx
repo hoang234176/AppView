@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef, useCallback, useLayoutEffect } from 'react';
-import useLayout from '../../../hooks/useLayout';
-import CheckCircleIcon from '../../../assets/icons/CheckCircleIcon';
-import AlertCircleIcon from '../../../assets/icons/AlertCircleIcon';
-import XCloseIcon from '../../../assets/icons/XCloseIcon';
+import useLayout from '../../../../hooks/useLayout';
+import CheckCircleIcon from '../../../../assets/icons/CheckCircleIcon';
+import AlertCircleIcon from '../../../../assets/icons/AlertCircleIcon';
+import XCloseIcon from '../../../../assets/icons/XCloseIcon';
 import './NotificationLayout.css';
 
 function NotificationItem({

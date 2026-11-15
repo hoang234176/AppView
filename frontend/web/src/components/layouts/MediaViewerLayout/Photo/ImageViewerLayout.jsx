@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
-import Loading from '../../common/Loading/Loading';
-import useImageLoader from '../../../hooks/useImageLoader';
+import Loading from '../../../common/Loading/Loading';
+import useImageLoader from '../../../../hooks/useImageLoader';
 import ImageViewerHeader from './ImageViewerHeader';
 import './ImageViewerLayout.css';
 

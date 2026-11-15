@@ -1,4 +1,4 @@
-import MediaViewerCloseButton from './MediaViewerCloseButton';
+import MediaViewerCloseButton from '../MediaViewerCloseButton';
 import './ImageViewerActions.css';
 
 /**

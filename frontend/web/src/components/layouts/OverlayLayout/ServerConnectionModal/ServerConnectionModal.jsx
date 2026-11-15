@@ -1,8 +1,8 @@
-import useLayout from '../../../hooks/useLayout';
-import useServerConnectionModal from '../../../hooks/useServerConnectionModal';
-import Loading from '../../common/Loading/Loading';
-import ServerIcon from '../../../assets/icons/ServerIcon';
-import CheckIcon from '../../../assets/icons/CheckIcon';
+import useLayout from '../../../../hooks/useLayout';
+import useServerConnectionModal from '../../../../hooks/useServerConnectionModal';
+import Loading from '../../../common/Loading/Loading';
+import ServerIcon from '../../../../assets/icons/ServerIcon';
+import CheckIcon from '../../../../assets/icons/CheckIcon';
 import './ServerConnectionModal.css';
 
 function ServerConnectionModalContent() {

@@ -1,6 +1,6 @@
-import useNewFolderModal from '../../../hooks/useNewFolderModal';
-import NewFolderIcon from '../../../assets/icons/NewFolderIcon';
-import Loading from '../../common/Loading/Loading';
+import useNewFolderModal from '../../../../hooks/useNewFolderModal';
+import NewFolderIcon from '../../../../assets/icons/NewFolderIcon';
+import Loading from '../../../common/Loading/Loading';
 import './NewFolderModal.css';
 
 /**

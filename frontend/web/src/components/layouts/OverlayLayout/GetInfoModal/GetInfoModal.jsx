@@ -1,10 +1,10 @@
 import { useState, useRef, useEffect } from 'react';
-import useGetInfoModal from '../../../hooks/useGetInfoModal';
-import InfoCircleIcon from '../../../assets/icons/InfoCircleIcon';
-import FolderPreviewIcon from '../../../assets/icons/FolderPreviewIcon';
-import PlayIcon from '../../../assets/icons/PlayIcon';
-import ThumbnailIcon from '../../../assets/icons/ThumbnailIcon';
-import Loading from '../../common/Loading/Loading';
+import useGetInfoModal from '../../../../hooks/useGetInfoModal';
+import InfoCircleIcon from '../../../../assets/icons/InfoCircleIcon';
+import FolderPreviewIcon from '../../../../assets/icons/FolderPreviewIcon';
+import PlayIcon from '../../../../assets/icons/PlayIcon';
+import ThumbnailIcon from '../../../../assets/icons/ThumbnailIcon';
+import Loading from '../../../common/Loading/Loading';
 import './GetInfoModal.css';
 
 /**

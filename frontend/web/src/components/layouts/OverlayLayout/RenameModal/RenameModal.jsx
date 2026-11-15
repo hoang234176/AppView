@@ -1,6 +1,6 @@
-import useRenameModal from '../../../hooks/useRenameModal';
-import EditIcon from '../../../assets/icons/EditIcon';
-import Loading from '../../common/Loading/Loading';
+import useRenameModal from '../../../../hooks/useRenameModal';
+import EditIcon from '../../../../assets/icons/EditIcon';
+import Loading from '../../../common/Loading/Loading';
 import './RenameModal.css';
 
 /**
