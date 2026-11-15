@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import Loading from '../../common/Loading/Loading';
 import useImageLoader from '../../../hooks/useImageLoader';
+import ImageViewerHeader from './ImageViewerHeader';
 import './ImageViewerLayout.css';
 
 /**
@@ -35,6 +36,8 @@ function ImageViewerLayout({ item, onClose }) {
       aria-modal="true"
       aria-label={`Image Viewer - ${item?.name || ''}`}
     >
+      <ImageViewerHeader item={item} onClose={onClose} />
+
       {isLoading && (
         <Loading text="" size="lg" className="image-viewer-layout__loading" />
       )}
