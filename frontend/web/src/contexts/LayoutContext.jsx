@@ -59,7 +59,7 @@ export function LayoutProvider({ children }) {
   const [getInfoTarget, setGetInfoTarget] = useState(null);
   const [isDeleteFolderOpen, setIsDeleteFolderOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const [sortBy, setSortBy] = useState('name');
+  const [sortBy, setSortBy] = useState('kind');
   const [copiedItem, setCopiedItem] = useState(null);
   const [copiedItems, setCopiedItems] = useState([]);
   const copiedItemRef = useRef(null);

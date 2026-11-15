@@ -313,7 +313,7 @@ function ContentsView() {
   const {
     searchQuery,
     clearSearchQuery,
-    sortBy = 'name',
+    sortBy = 'kind',
     activeCopyingJobs = [],
     isResizing = false,
     copyItem,
@@ -533,7 +533,10 @@ function ContentsView() {
             kindGroups.map((group) => {
               const isCollapsed = collapsedGroups.has(group.id);
               return (
-                <div key={group.id} className="contents-group">
+                <div
+                  key={group.id}
+                  className={`contents-group ${isCollapsed ? 'contents-group--collapsed' : 'contents-group--expanded'}`}
+                >
                   <button
                     type="button"
                     className="contents-group__header"
@@ -543,6 +546,11 @@ function ContentsView() {
                     }}
                     aria-expanded={!isCollapsed}
                   >
+                    <span className="contents-group__title">
+                      {group.title}{' '}
+                      <span className="contents-group__count">({group.count})</span>
+                    </span>
+                    <div className="contents-group__divider" aria-hidden="true" />
                     <span
                       className={`contents-group__chevron ${
                         isCollapsed ? '' : 'contents-group__chevron--expanded'
@@ -551,28 +559,29 @@ function ContentsView() {
                     >
                       <TreeChevronIcon />
                     </span>
-                    <span className="contents-group__title">
-                      {group.title}{' '}
-                      <span className="contents-group__count">({group.count})</span>
-                    </span>
-                    <div className="contents-group__divider" aria-hidden="true" />
                   </button>
 
-                  {!isCollapsed && (
-                    <div className="contents-grid contents-grid--finder">
-                      {group.items.map((item) => (
-                        <MediaCard
-                          key={item.itemKey}
-                          item={item}
-                          isSelected={selectedKeys.has(item.itemKey)}
-                          onClick={handleItemClick}
-                          onDoubleClick={handleItemDoubleClick}
-                          onSelect={handleSelect}
-                          onContextMenu={handleItemContextMenu}
-                        />
-                      ))}
+                  <div
+                    className={`contents-group__body ${
+                      isCollapsed ? 'contents-group__body--collapsed' : 'contents-group__body--expanded'
+                    }`}
+                  >
+                    <div className="contents-group__body-inner">
+                      <div className="contents-grid contents-grid--finder">
+                        {group.items.map((item) => (
+                          <MediaCard
+                            key={item.itemKey}
+                            item={item}
+                            isSelected={selectedKeys.has(item.itemKey)}
+                            onClick={handleItemClick}
+                            onDoubleClick={handleItemDoubleClick}
+                            onSelect={handleSelect}
+                            onContextMenu={handleItemContextMenu}
+                          />
+                        ))}
+                      </div>
                     </div>
-                  )}
+                  </div>
                 </div>
               );
             })

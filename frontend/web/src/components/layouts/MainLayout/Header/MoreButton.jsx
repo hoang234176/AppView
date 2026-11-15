@@ -20,7 +20,7 @@ const SORT_OPTIONS = [
 ];
 
 function MoreButton() {
-  const { openNewFolder, openGetInfo, sortBy = 'name', setSortBy } = useLayout();
+  const { openNewFolder, openGetInfo, sortBy = 'kind', setSortBy } = useLayout();
   const { isPasting, canPaste, handlePaste } = usePasteItem();
   const [isOpen, setIsOpen] = useState(false);
   const [menuPos, setMenuPos] = useState(null);
@@ -350,7 +350,7 @@ function MoreButton() {
                     return <div key={`divider-${idx}`} className="header-more-menu__divider" />;
                   }
 
-                  const isSelected = (sortBy || 'name') === item.id;
+                  const isSelected = (sortBy || 'kind') === item.id;
                   return (
                     <button
                       key={item.id}

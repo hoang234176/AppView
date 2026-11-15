@@ -63,6 +63,11 @@
   flex-direction: column;
   gap: 0.75rem;
   width: 100%;
+  transition: gap 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.contents-group--collapsed {
+  gap: 0;
 }
 
 .contents-group__header {
@@ -84,11 +89,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
   color: #64748b;
   flex-shrink: 0;
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.15s ease;
+  transform-origin: 50% 50%;
+  transform: rotate(0deg);
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), color 0.15s ease, background-color 0.15s ease;
+  will-change: transform;
 }
 
 .contents-group__chevron svg {
@@ -100,8 +109,17 @@
   transform: rotate(90deg);
 }
 
+.contents-group__header:active .contents-group__chevron {
+  transform: scale(0.88);
+}
+
+.contents-group__header:active .contents-group__chevron--expanded {
+  transform: rotate(90deg) scale(0.88);
+}
+
 .contents-group__header:hover .contents-group__chevron {
   color: #007aff;
+  background-color: rgba(0, 122, 255, 0.08);
 }
 
 :is(.dark, :root.dark) .contents-group__chevron {
@@ -110,16 +128,18 @@
 
 :is(.dark, :root.dark) .contents-group__header:hover .contents-group__chevron {
   color: #0a84ff;
+  background-color: rgba(10, 132, 255, 0.12);
 }
 
 .contents-group__title {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
   font-size: 0.9375rem;
   font-weight: 600;
+  text-transform: uppercase;
   color: #1e293b;
   white-space: nowrap;
   flex-shrink: 0;
-  letter-spacing: -0.01em;
+  letter-spacing: 0.03em;
   transition: color 0.15s ease;
 }
 
@@ -162,6 +182,27 @@
 
 :is(.dark, :root.dark) .contents-group__header:hover .contents-group__divider {
   background-color: rgba(10, 132, 255, 0.3);
+}
+
+.contents-group__body {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease;
+  will-change: grid-template-rows, opacity;
+}
+
+.contents-group__body--collapsed {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transition: grid-template-rows 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, visibility 0s 0.3s;
+}
+
+.contents-group__body-inner {
+  min-height: 0;
+  overflow: hidden;
 }
 
 .contents-grid--folders {

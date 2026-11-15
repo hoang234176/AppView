@@ -16,7 +16,7 @@ import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
  *   isSwitchingSort: boolean,
  * }}
  */
-export default function useFolderGrouping({ displayItems = [], sortBy = 'name', currentViewKey = '' }) {
+export default function useFolderGrouping({ displayItems = [], sortBy = 'kind', currentViewKey = '' }) {
   const [collapsedGroups, setCollapsedGroups] = useState(() => new Set());
   const [prevViewKey, setPrevViewKey] = useState(currentViewKey);
   const [prevSortBy, setPrevSortBy] = useState(sortBy);
@@ -76,16 +76,16 @@ export default function useFolderGrouping({ displayItems = [], sortBy = 'name', 
 
     const groups = [];
     if (folderItems.length > 0) {
-      groups.push({ id: 'folders', title: 'Folder', count: folderItems.length, items: folderItems });
+      groups.push({ id: 'folders', title: 'FOLDER', count: folderItems.length, items: folderItems });
     }
     if (imageItems.length > 0) {
-      groups.push({ id: 'photos', title: 'Photo', count: imageItems.length, items: imageItems });
+      groups.push({ id: 'photos', title: 'PHOTO', count: imageItems.length, items: imageItems });
     }
     if (videoItems.length > 0) {
-      groups.push({ id: 'videos', title: 'Video', count: videoItems.length, items: videoItems });
+      groups.push({ id: 'videos', title: 'VIDEO', count: videoItems.length, items: videoItems });
     }
     if (otherItems.length > 0) {
-      groups.push({ id: 'others', title: 'Other Files', count: otherItems.length, items: otherItems });
+      groups.push({ id: 'others', title: 'OTHER FILES', count: otherItems.length, items: otherItems });
     }
 
     return groups;

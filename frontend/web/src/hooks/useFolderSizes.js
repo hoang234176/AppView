@@ -19,7 +19,7 @@ const MIN_DELAY_MS = 200;
  *   isLoadingSizes: boolean,
  * }}
  */
-export default function useFolderSizes({ rawFolders = [], activeDrive = 'SSD', sortBy = 'name' }) {
+export default function useFolderSizes({ rawFolders = [], activeDrive = 'SSD', sortBy = 'kind' }) {
   const { hasServerConnection, serverConfig, triggerNotification } = useLayout();
   // Bộ nhớ đệm kích thước thư mục trong phiên: `${drive}:${path}` -> sizeInBytes
   const [folderSizes, setFolderSizes] = useState({});
