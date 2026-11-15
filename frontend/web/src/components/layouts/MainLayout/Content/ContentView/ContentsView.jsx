@@ -176,7 +176,7 @@ function dispatchOpenMediaShortcut({ e, selectedKeys, displayItems, activeDrive,
   const mediaType = inferMediaType(targetItem);
   if (mediaType) {
     e.preventDefault();
-    openMedia?.(targetItem);
+    openMedia?.(targetItem, displayItems);
     return true;
   }
 
@@ -484,7 +484,7 @@ function ContentsView() {
       return;
     }
     if (inferMediaType(item)) {
-      openMediaViewer(item);
+      openMediaViewer(item, displayItems);
     }
   };
 

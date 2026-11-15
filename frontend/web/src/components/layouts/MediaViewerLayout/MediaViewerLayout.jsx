@@ -19,7 +19,7 @@ function MediaViewerLayout() {
   const mediaKey = activeMedia.itemKey || activeMedia.path || activeMedia.name;
 
   if (mediaType === 'picture') {
-    return <ImageViewerLayout key={mediaKey} item={activeMedia} onClose={closeMedia} />;
+    return <ImageViewerLayout key="photo-viewer" item={activeMedia} onClose={closeMedia} />;
   }
 
   if (mediaType === 'video') {
