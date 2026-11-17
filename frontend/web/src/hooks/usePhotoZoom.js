@@ -4,7 +4,7 @@ import { calculatePanBounds, clampPanOffset } from '../utils/mediaUtils';
 /**
  * usePhotoZoom - Hook quản lý tỷ lệ thu phóng (Zoom) và kéo rê ảnh (Pan / Drag)
  * Hỗ trợ nhấp đúp (Double Click) để phóng to 200% và nhấp đúp lần nữa để khôi phục 100%
- * Hỗ trợ cuộn chuột (Mouse Wheel / Trackpad) phóng to liên tục lên tối đa 600% (scale = 6) và tối thiểu 100% (scale = 1)
+ * Hỗ trợ cuộn chuột (Mouse Wheel / Trackpad) phóng to liên tục lên tối đa 900% (scale = 9) và tối thiểu 100% (scale = 1)
  * Hỗ trợ kéo rê ảnh (Pan / Drag) mượt mà khi đang ở trạng thái phóng to (scale > 1)
  * Giới hạn biên chặt chẽ (Boundary Clamping) giúp ảnh luôn tự động ôm sát lề web khi kéo hoặc thu phóng, không bị trôi lơ lửng
  * Phân tách mượt mà giữa Single Click (toggle Header), Double Click (Zoom), và thao tác Kéo chuột
@@ -101,7 +101,7 @@ export default function usePhotoZoom(imageRef, containerRef, { rotationDeg = 0, 
     });
   }, [containerRef, getBoundsForScale]);
 
-  // Xử lý sự kiện cuộn chuột (wheel) để thu phóng từ 100% (scale = 1) đến tối đa 600% (scale = 6)
+  // Xử lý sự kiện cuộn chuột (wheel) để thu phóng từ 100% (scale = 1) đến tối đa 900% (scale = 9)
   useEffect(() => {
     const container = containerRef?.current;
     if (!container) return;
@@ -121,8 +121,8 @@ export default function usePhotoZoom(imageRef, containerRef, { rotationDeg = 0, 
           return 1;
         }
 
-        if (nextScale > 6) {
-          nextScale = 6;
+        if (nextScale > 9) {
+          nextScale = 9;
         } else {
           nextScale = Number(nextScale.toFixed(2));
         }

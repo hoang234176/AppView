@@ -3,6 +3,7 @@ import { useLocation, useParams } from 'react-router-dom';
 import useLayout from './useLayout';
 import { loadFolderStats } from '../services/folderService';
 import { formatStorageBytes } from './useStorageDrives';
+import { sanitizeMediaUrl } from '../utils/mediaUtils';
 
 /**
  * Xác định Kind ngắn gọn (ví dụ: JPG, PNG, MP4, MOV) theo loại và phần mở rộng
@@ -102,10 +103,10 @@ function buildInitialInfoData(target) {
     path: target.path || '',
     drive: target.drive || '',
     type: target.type || 'folder',
-    thumbnailUrl: target.thumbnail_url || target.url || '',
+    thumbnailUrl: sanitizeMediaUrl(target.thumbnail_url || target.url || ''),
     kind: resolveMediaKind(target.type, target.name, target.extension),
     isFolder,
-    previews: Array.isArray(target.previews) ? target.previews : [],
+    previews: Array.isArray(target.previews) ? target.previews.map((u) => sanitizeMediaUrl(u)) : [],
     sizeFormatted: totalBytes ? formatStorageBytes(totalBytes) : '0 B',
     sizeBytes: totalBytes ? `${totalBytes.toLocaleString()} bytes` : '0 bytes',
     dimensions: (target.width && target.height)
@@ -241,7 +242,7 @@ export function buildMediaItemInfoData(targetInfo, { width = 0, height = 0, dura
     path: targetInfo.path,
     drive: targetInfo.drive,
     type: targetInfo.type,
-    thumbnailUrl: targetInfo.thumbnail_url || targetInfo.url || '',
+    thumbnailUrl: sanitizeMediaUrl(targetInfo.thumbnail_url || targetInfo.url || ''),
     kind,
     isFolder: false,
     sizeFormatted: formatStorageBytes(totalBytes),
@@ -287,7 +288,7 @@ export function buildFolderItemInfoData(targetInfo, statsData, displayWhere) {
     thumbnailUrl: '',
     kind: 'Folder',
     isFolder: true,
-    previews: Array.isArray(targetInfo.previews) ? targetInfo.previews : [],
+    previews: Array.isArray(targetInfo.previews) ? targetInfo.previews.map((u) => sanitizeMediaUrl(u)) : [],
     sizeFormatted: formatStorageBytes(totalBytes),
     sizeBytes: `${totalBytes.toLocaleString()} bytes`,
     dimensions: '',

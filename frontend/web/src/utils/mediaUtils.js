@@ -83,6 +83,16 @@ export function sanitizeMediaUrl(rawUrl) {
       pathAndQuery = protocolMatch[2] || '/';
     }
 
+    // Tự động chuyển đổi host cục bộ (127.0.0.1 / localhost) sang hostname của thiết bị truy cập mạng LAN
+    if (origin && typeof window !== 'undefined') {
+      const currentHost = window.location?.hostname;
+      if (currentHost && currentHost !== 'localhost' && currentHost !== '127.0.0.1') {
+        origin = origin.replace(/:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i, (match, host, port) => {
+          return `://${currentHost}${port || ''}`;
+        });
+      }
+    }
+
     // Tách riêng query string hợp lệ (nếu có dấu ? đầu tiên)
     let pathname = pathAndQuery;
     let queryString = '';
@@ -402,4 +412,102 @@ export function clampPanOffset(panOffset, bounds) {
     x: Number(clampedX.toFixed(2)),
     y: Number(clampedY.toFixed(2)),
   };
+}
+
+/**
+ * Định dạng số giây thành chuỗi thời gian video chuẩn (mm:ss hoặc hh:mm:ss)
+ * Khi thời lượng video >= 1 tiếng (>= 3600 giây), tự động chuyển sang định dạng 3 cụm hh:mm:ss
+ * Nếu không có giá trị hoặc chưa tải xong, trả về chuỗi mặc định tương ứng (--:-- hoặc --:--:--)
+ * @param {number|null|undefined} seconds - Thời gian hiện tại theo giây
+ * @param {number|null|undefined} [referenceDuration] - Tổng thời lượng của video theo giây để xác định định dạng
+ * @returns {string} Chuỗi thời gian đã định dạng
+ */
+export function formatVideoTime(seconds, referenceDuration) {
+  const isOverOneHour = (typeof referenceDuration === 'number' && referenceDuration >= 3600) ||
+    (typeof seconds === 'number' && seconds >= 3600);
+
+  const fallback = isOverOneHour ? '--:--:--' : '--:--';
+
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) {
+    return fallback;
+  }
+
+  const totalSec = Math.floor(seconds);
+  const hours = Math.floor(totalSec / 3600);
+  const minutes = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+
+  const paddedM = String(minutes).padStart(2, '0');
+  const paddedS = String(secs).padStart(2, '0');
+
+  if (isOverOneHour || hours > 0) {
+    const paddedH = String(hours).padStart(2, '0');
+    return `${paddedH}:${paddedM}:${paddedS}`;
+  }
+
+  return `${paddedM}:${paddedS}`;
+}
+
+/**
+ * Tính toán kích thước hiển thị thực tế của video theo chuẩn object-fit: contain
+ * Thuần toán học từ metadata videoWidth/videoHeight, triệt tiêu 100% Forced Reflow
+ * Tuân thủ Quy tắc 8 (try-catch-finally) và Quy tắc 16 (Function Decomposition)
+ * @param {number} containerWidth - Chiều rộng khung chứa
+ * @param {number} containerHeight - Chiều cao khung chứa
+ * @param {number} videoWidth - Chiều rộng gốc của video
+ * @param {number} videoHeight - Chiều cao gốc của video
+ * @returns {{ width: number, height: number }} Kích thước hiển thị thực tế
+ */
+export function calculateContainedVideoDimensions(containerWidth, containerHeight, videoWidth, videoHeight) {
+  try {
+    if (!containerWidth || !containerHeight || !videoWidth || !videoHeight) {
+      return { width: containerWidth || 0, height: containerHeight || 0 };
+    }
+    const videoRatio = videoWidth / videoHeight;
+    const containerRatio = containerWidth / containerHeight;
+    if (videoRatio > containerRatio) {
+      return {
+        width: containerWidth,
+        height: containerWidth / videoRatio,
+      };
+    }
+    return {
+      width: containerHeight * videoRatio,
+      height: containerHeight,
+    };
+  } catch (err) {
+    console.error('[mediaUtils] Error in calculateContainedVideoDimensions:', err);
+    return { width: containerWidth || 0, height: containerHeight || 0 };
+  } finally {
+    // Hoàn tất tính toán contained video dimensions
+  }
+}
+
+/**
+ * Tính toán tỷ lệ co giãn (fitScale) cho video khi bị xoay góc 90° hoặc 270°
+ * Tự động tính kích thước render contain và scale để vừa vặn trong khung nhìn
+ * @param {number} containerWidth
+ * @param {number} containerHeight
+ * @param {number} videoWidth
+ * @param {number} videoHeight
+ * @param {number} rotationDeg
+ * @returns {number} Tỷ lệ co giãn tối ưu
+ */
+export function calculateRotatedVideoScale(containerWidth, containerHeight, videoWidth, videoHeight, rotationDeg = 0) {
+  try {
+    if (!containerWidth || !containerHeight || !videoWidth || !videoHeight) return 1;
+    if (rotationDeg % 180 === 0) return 1;
+    const { width: renderedW, height: renderedH } = calculateContainedVideoDimensions(
+      containerWidth,
+      containerHeight,
+      videoWidth,
+      videoHeight
+    );
+    return calculateRotatedFitScale(containerWidth, containerHeight, renderedW, renderedH, rotationDeg);
+  } catch (err) {
+    console.error('[mediaUtils] Error in calculateRotatedVideoScale:', err);
+    return 1;
+  } finally {
+    // Hoàn tất tính toán rotated video scale
+  }
 }

@@ -8,7 +8,7 @@ export { fetchImageBlobApi as fetchImageBlob };
 
 /**
  * Custom Hook tải dữ liệu ảnh gốc qua API với cơ chế giải phóng bộ nhớ RAM
- * Tuân thủ Quy tắc 8, 9 (Notification on error), 10 (Logic Isolation) và 16
+ * Tuân thủ Quy tắc 8 (try-catch-finally), 9 (Notification on error), 10 (Logic Isolation) và 16
  * @param {object} item - Thông tin tệp ảnh cần tải
  */
 export default function useImageLoader(item) {
@@ -17,9 +17,18 @@ export default function useImageLoader(item) {
     return sanitizeMediaUrl(item?.url || item?.thumbnail_url);
   }, [item?.url, item?.thumbnail_url]);
 
+  const [prevUrl, setPrevUrl] = useState(cleanUrl);
   const [imageSrc, setImageSrc] = useState(null);
   const [isLoading, setIsLoading] = useState(() => Boolean(cleanUrl));
   const [error, setError] = useState(() => (cleanUrl ? null : 'No image URL available'));
+
+  // Đồng bộ trạng thái ngay trong quá trình render khi URL ảnh thay đổi (chuẩn React 19 Anti-cascading)
+  if (cleanUrl !== prevUrl) {
+    setPrevUrl(cleanUrl);
+    setIsLoading(Boolean(cleanUrl));
+    setImageSrc(null);
+    setError(cleanUrl ? null : 'No image URL available');
+  }
 
   useEffect(() => {
     if (!cleanUrl) return;
@@ -30,6 +39,7 @@ export default function useImageLoader(item) {
 
     async function loadImage() {
       try {
+        // Tải Blob nhị phân qua API mạng
         const blob = await fetchImageBlobApi(cleanUrl, controller.signal);
         if (!isMounted) return;
 
@@ -45,6 +55,7 @@ export default function useImageLoader(item) {
           message: errMsg,
         });
       } finally {
+        // Chỉ tắt loading sau khi quá trình tải kết thúc (thành công hoặc có lỗi)
         if (isMounted) {
           setIsLoading(false);
         }

@@ -43,6 +43,8 @@ export function shouldBypassShortcut(e) {
   } catch (err) {
     console.error('[selectionShortcuts] Error checking bypass shortcut:', err);
     return false;
+  } finally {
+    // Hoàn tất kiểm tra shouldBypassShortcut
   }
 }
 
@@ -62,6 +64,8 @@ export function isSelectAllShortcut(e) {
   } catch (err) {
     console.error('[selectionShortcuts] Error checking isSelectAllShortcut:', err);
     return false;
+  } finally {
+    // Hoàn tất kiểm tra isSelectAllShortcut
   }
 }
 
@@ -80,6 +84,8 @@ export function selectAllItems(displayItems, onSelect) {
     onSelect(allKeys);
   } catch (err) {
     console.error('[selectionShortcuts] Error in selectAllItems:', err);
+  } finally {
+    // Hoàn tất chu kỳ selectAllItems
   }
 }
 
@@ -100,6 +106,8 @@ export function isCopyShortcut(e) {
   } catch (err) {
     console.error('[selectionShortcuts] Error checking isCopyShortcut:', err);
     return false;
+  } finally {
+    // Hoàn tất kiểm tra isCopyShortcut
   }
 }
 
@@ -139,6 +147,8 @@ export function copySingleItem({ selectedKeys, displayItems, copyItem }) {
   } catch (err) {
     console.error('[selectionShortcuts] Error in copySingleItem:', err);
     return false;
+  } finally {
+    // Hoàn tất chu kỳ sao chép file/thư mục đơn lẻ
   }
 }
 
@@ -191,6 +201,8 @@ export function isCutShortcut(e) {
   } catch (err) {
     console.error('[selectionShortcuts] Error checking isCutShortcut:', err);
     return false;
+  } finally {
+    // Hoàn tất kiểm tra isCutShortcut
   }
 }
 
@@ -317,31 +329,40 @@ export function isPasteShortcut(e) {
   } catch (err) {
     console.error('[selectionShortcuts] Error checking isPasteShortcut:', err);
     return false;
+  } finally {
+    // Hoàn tất kiểm tra isPasteShortcut
   }
 }
 
 /**
  * Cập nhật tập hợp các mục được chọn khi click chuột (hỗ trợ Cmd/Ctrl để chọn/hủy chọn nhiều mục)
- * Tuân thủ Quy tắc 16 (Function Decomposition & Extensibility)
+ * Tuân thủ Quy tắc 8 (try-catch-finally) và Quy tắc 16 (Function Decomposition & Extensibility)
  * @param {Set<string>} prevKeys - Tập hợp các itemKey đang chọn
  * @param {string} itemKey - itemKey của mục vừa click
  * @param {boolean} isToggle - true nếu giữ phím Cmd (Mac) hoặc Ctrl (Windows)
  * @returns {Set<string>} Tập hợp các itemKey mới
  */
 export function resolveItemClickSelection(prevKeys, itemKey, isToggle) {
-  if (!itemKey) {
-    return prevKeys || new Set();
-  }
-
-  if (isToggle) {
-    const next = new Set(prevKeys);
-    if (next.has(itemKey)) {
-      next.delete(itemKey);
-    } else {
-      next.add(itemKey);
+  try {
+    if (!itemKey) {
+      return prevKeys || new Set();
     }
-    return next;
-  }
 
-  return new Set([itemKey]);
+    if (isToggle) {
+      const next = new Set(prevKeys);
+      if (next.has(itemKey)) {
+        next.delete(itemKey);
+      } else {
+        next.add(itemKey);
+      }
+      return next;
+    }
+
+    return new Set([itemKey]);
+  } catch (err) {
+    console.error('[selectionShortcuts] Error in resolveItemClickSelection:', err);
+    return prevKeys || new Set();
+  } finally {
+    // Hoàn tất cập nhật selection khi click
+  }
 }

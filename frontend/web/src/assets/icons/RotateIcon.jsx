@@ -11,8 +11,8 @@ export function RotateIcon({ className = '', ...props }) {
       aria-hidden="true"
       {...props}
     >
-      <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.85 1.04 6.54 2.73L21 8" />
-      <path d="M21 3v5h-5" />
+      <path d="M4.93 19.07 A 10 10 0 1 0 3.34 7" />
+      <path d="M2 2.5v5h5" />
     </svg>
   );
 }
