@@ -5,14 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('Generate App Launcher Icons', () async {
-    final sizesAndroid = {
-      'android/app/src/main/res/mipmap-mdpi/ic_launcher.png': 48,
-      'android/app/src/main/res/mipmap-hdpi/ic_launcher.png': 72,
-      'android/app/src/main/res/mipmap-xhdpi/ic_launcher.png': 96,
-      'android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png': 144,
-      'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png': 192,
-    };
-
     final sizesIos = {
       'ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-20x20@1x.png': 20,
       'ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-20x20@2x.png': 40,
@@ -32,7 +24,6 @@ void main() {
     };
 
     final allTargets = {
-      ...sizesAndroid,
       ...sizesIos,
       'assets/icons/app_icon.png': 1024,
     };

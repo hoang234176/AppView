@@ -1,6 +1,6 @@
 # AppView Mobile Client
 
-`frontend/mobile` is the cross-platform mobile application for AppView, built with **Flutter** (iOS & Android).
+`frontend/mobile` is the mobile application for AppView, built with **Flutter** (iOS).
 
 ---
 
@@ -37,16 +37,16 @@ flutter run \
 
 ### Prerequisites
 - Flutter SDK (3.x+)
-- Android Studio / Xcode for device simulation or physical deployment
+- Xcode for iOS device simulation or physical deployment
 
 ### Installation & Run
 ```bash
 # Get dependencies
 flutter pub get
 
-# Run on connected device / emulator
-flutter run
+# Run on connected iOS device / simulator
+flutter run -d ios
 
-# Build APK for Android
-flutter build apk --release
+# Build iOS IPA / Archive
+flutter build ipa
 ```
