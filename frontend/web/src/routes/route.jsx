@@ -2,6 +2,7 @@ import { createBrowserRouter } from 'react-router-dom';
 import App from '../App';
 import ContentsView from '../components/layouts/MainLayout/Content/ContentView/ContentsView';
 import Settings from '../components/layouts/MainLayout/Content/ContentView/Settings/Settings';
+import DownloadsLayout from '../components/layouts/DownloadsLayout/DownloadsLayout';
 
 export const router = createBrowserRouter([
   {
@@ -29,6 +30,10 @@ export const router = createBrowserRouter([
         element: <ContentsView />,
       },
     ],
+  },
+  {
+    path: 'downloads',
+    element: <DownloadsLayout />,
   },
 ]);
 

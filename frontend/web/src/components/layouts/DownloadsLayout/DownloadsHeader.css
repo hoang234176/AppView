@@ -1,0 +1,146 @@
+/* ==========================================================================
+   DownloadsHeader - Chuẩn thanh Header của AppView (Icon pill thế chỗ < >, floating)
+   ========================================================================== */
+.downloads-header {
+  height: calc(44px + 1vw);
+  min-height: calc(44px + 1vw);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 0;
+  padding-right: 1vw;
+  padding-bottom: 1vw;
+  padding-top: env(safe-area-inset-top, 0);
+  box-sizing: border-box;
+  background-color: #ffffff;
+  border-bottom: none;
+  overflow: visible;
+  position: relative;
+  z-index: 20;
+  user-select: none;
+}
+
+:is(.dark, :root.dark) .downloads-header {
+  background-color: #1f1f1f;
+}
+
+.downloads-header__left {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+/* Khối hình vuông bo 4 góc (Squircle) chứa icon Downloads chuẩn AppView */
+.downloads-header__icon-pill {
+  height: 40px;
+  width: 40px;
+  aspect-ratio: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background-color: #fafafa;
+  box-shadow: inset 0 1px 1px 0 rgba(255, 255, 255, 0.8), 0 1px 2px rgba(0, 0, 0, 0.03);
+  box-sizing: border-box;
+  color: #007aff;
+  flex-shrink: 0;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+:is(.dark, :root.dark) .downloads-header__icon-pill {
+  background-color: #242424;
+  border-color: #2e2e2e;
+  box-shadow: inset 0 1px 0.5px 0 rgba(255, 255, 255, 0.2), 0 1px 2px rgba(0, 0, 0, 0.25);
+  color: #0a84ff;
+}
+
+.downloads-header__icon {
+  width: 22px;
+  height: 22px;
+}
+
+.downloads-header__title {
+  display: inline-block;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #111827;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+:is(.dark, :root.dark) .downloads-header__title {
+  color: #ffffff;
+}
+
+.downloads-header__right {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Viên thuốc tìm kiếm 44px bo tròn chuẩn AppView SearchPill */
+.downloads-header__search-pill {
+  height: 100%;
+  min-width: 260px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  border-radius: 9999px;
+  border: 1px solid #e2e8f0;
+  background-color: #fafafa;
+  box-shadow: inset 0 1px 1px 0 rgba(255, 255, 255, 0.8), 0 1px 2px rgba(0, 0, 0, 0.03);
+  box-sizing: border-box;
+  color: #1f2937;
+  outline: none;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+:is(.dark, :root.dark) .downloads-header__search-pill {
+  background-color: #262626;
+  border-color: #383838;
+  box-shadow: inset 0 1px 0.5px 0 rgba(255, 255, 255, 0.2), 0 1px 2px rgba(0, 0, 0, 0.25);
+  color: #f3f4f6;
+}
+
+.downloads-header__search-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  color: #64748b;
+}
+
+:is(.dark, :root.dark) .downloads-header__search-icon {
+  color: #94a3b8;
+}
+
+.downloads-header__search-input {
+  width: 100%;
+  border: none;
+  background: transparent;
+  outline: none;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  font-size: 0.875rem;
+  color: #111827;
+  padding: 0;
+}
+
+:is(.dark, :root.dark) .downloads-header__search-input {
+  color: #f3f4f6;
+}
+
+.downloads-header__search-input::placeholder {
+  color: #94a3b8;
+}
+
+:is(.dark, :root.dark) .downloads-header__search-input::placeholder {
+  color: #64748b;
+}

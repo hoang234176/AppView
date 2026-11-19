@@ -1,0 +1,386 @@
+.download-row {
+  min-height: 72px;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.85rem 1.15rem;
+  background-color: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  box-sizing: border-box;
+  user-select: none;
+  cursor: default;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+}
+
+:is(.dark, :root.dark) .download-row {
+  background-color: #242424;
+  border-color: #383838;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.download-row:hover {
+  background-color: #f1f5f9;
+  border-color: #94a3b8;
+}
+
+:is(.dark, :root.dark) .download-row:hover {
+  background-color: #2c2c2c;
+  border-color: #4b5563;
+}
+
+.download-row__icon-wrapper {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: transparent;
+  color: #4b5563;
+}
+
+:is(.dark, :root.dark) .download-row__icon-wrapper {
+  background: transparent;
+  color: #9ca3af;
+}
+
+.download-row__icon-wrapper--downloading {
+  color: #007aff;
+}
+
+:is(.dark, :root.dark) .download-row__icon-wrapper--downloading {
+  color: #0a84ff;
+}
+
+.download-row__icon-wrapper--completed {
+  color: #16a34a;
+}
+
+:is(.dark, :root.dark) .download-row__icon-wrapper--completed {
+  color: #22c55e;
+}
+
+.download-row__icon-wrapper--cancelled {
+  color: #dc2626;
+}
+
+:is(.dark, :root.dark) .download-row__icon-wrapper--cancelled {
+  color: #ef4444;
+}
+
+.download-row__type-icon {
+  height: 58px;
+  width: 45px;
+  aspect-ratio: 70 / 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.download-row__type-icon.media-card__folded-doc {
+  width: 45px;
+  height: 58px;
+}
+
+.download-row__type-icon .media-card__folded-svg {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.1));
+}
+
+:is(.dark, :root.dark) .download-row__type-icon .media-card__folded-svg {
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.5));
+}
+
+.download-row__type-icon .media-card__doc-body {
+  fill: #e2e8f0;
+  stroke: #94a3b8;
+  stroke-width: 1.8;
+}
+
+:is(.dark, :root.dark) .download-row__type-icon .media-card__doc-body {
+  fill: #3f3f46;
+  stroke: #71717a;
+  stroke-width: 1.8;
+}
+
+.download-row__type-icon .media-card__doc-flap {
+  fill: #cbd5e1;
+  stroke: #64748b;
+  stroke-width: 1.8;
+}
+
+:is(.dark, :root.dark) .download-row__type-icon .media-card__doc-flap {
+  fill: #52525b;
+  stroke: #a1a1aa;
+  stroke-width: 1.8;
+}
+
+.download-row__type-icon .media-card__doc-icon-stroke,
+:is(.light, :root:not(.dark)) .download-row__type-icon .media-card__doc-icon-stroke {
+  stroke: currentColor;
+  stroke-width: 1.4;
+  fill: none;
+}
+
+.download-row__icon-wrapper--downloading .media-card__doc-icon-stroke,
+:is(.light, :root:not(.dark)) .download-row__icon-wrapper--downloading .media-card__doc-icon-stroke {
+  stroke: #007aff;
+}
+
+:is(.dark, :root.dark) .download-row__icon-wrapper--downloading .media-card__doc-icon-stroke {
+  stroke: #0a84ff;
+}
+
+.download-row__icon-wrapper--completed .media-card__doc-icon-stroke,
+:is(.light, :root:not(.dark)) .download-row__icon-wrapper--completed .media-card__doc-icon-stroke {
+  stroke: #16a34a;
+}
+
+:is(.dark, :root.dark) .download-row__icon-wrapper--completed .media-card__doc-icon-stroke {
+  stroke: #22c55e;
+}
+
+.download-row__icon-wrapper--cancelled .media-card__doc-icon-stroke,
+:is(.light, :root:not(.dark)) .download-row__icon-wrapper--cancelled .media-card__doc-icon-stroke {
+  stroke: #dc2626;
+}
+
+:is(.dark, :root.dark) .download-row__icon-wrapper--cancelled .media-card__doc-icon-stroke {
+  stroke: #ef4444;
+}
+
+.download-row__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.download-row__header {
+  display: flex;
+  align-items: center;
+}
+
+.download-row__filename {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: #1e293b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: -0.01em;
+}
+
+:is(.dark, :root.dark) .download-row__filename {
+  color: #f1f5f9;
+}
+
+.download-row__info {
+  display: flex;
+  align-items: center;
+}
+
+.download-row__meta-text {
+  font-size: 0.8125rem;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+:is(.dark, :root.dark) .download-row__meta-text {
+  color: #94a3b8;
+}
+
+.download-row__meta-text--paused {
+  color: #d97706;
+}
+
+:is(.dark, :root.dark) .download-row__meta-text--paused {
+  color: #f59e0b;
+}
+
+.download-row__meta-text--success {
+  color: #16a34a;
+}
+
+:is(.dark, :root.dark) .download-row__meta-text--success {
+  color: #22c55e;
+}
+
+.download-row__meta-text--danger {
+  color: #dc2626;
+}
+
+:is(.dark, :root.dark) .download-row__meta-text--danger {
+  color: #ef4444;
+}
+
+.download-row__status-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.download-row__meta-split {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  font-size: 0.8125rem;
+  color: #64748b;
+}
+
+:is(.dark, :root.dark) .download-row__meta-split {
+  color: #94a3b8;
+}
+
+.download-row__meta-speed {
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: center;
+  font-weight: 500;
+  color: #007aff;
+}
+
+:is(.dark, :root.dark) .download-row__meta-speed {
+  color: #0a84ff;
+}
+
+.download-row__meta-speed.download-row__meta-text--paused {
+  color: #d97706;
+}
+
+:is(.dark, :root.dark) .download-row__meta-speed.download-row__meta-text--paused {
+  color: #f59e0b;
+}
+
+.download-row__meta-size {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.download-row__meta-size-downloaded {
+  opacity: 0.7;
+}
+
+.download-row__meta-size-total {
+  font-weight: 500;
+  color: #334155;
+}
+
+:is(.dark, :root.dark) .download-row__meta-size-total {
+  color: #e2e8f0;
+}
+
+.download-row__progress-group {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.download-row__progress-percent {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  width: 38px;
+  min-width: 38px;
+  text-align: right;
+}
+
+:is(.dark, :root.dark) .download-row__progress-percent {
+  color: #94a3b8;
+}
+
+.download-row__progress-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 9999px;
+  background-color: #e2e8f0;
+  overflow: hidden;
+}
+
+:is(.dark, :root.dark) .download-row__progress-track {
+  background-color: #4b5563;
+}
+
+.download-row__progress-fill {
+  height: 100%;
+  border-radius: 9999px;
+  background-color: #007aff;
+  transition: width 0.3s ease;
+}
+
+:is(.dark, :root.dark) .download-row__progress-fill {
+  background-color: #0a84ff;
+}
+
+.download-row__progress-fill--paused {
+  background-color: #d97706;
+}
+
+:is(.dark, :root.dark) .download-row__progress-fill--paused {
+  background-color: #f59e0b;
+}
+
+.download-row__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.download-row__action-btn {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: #64748b;
+  cursor: default;
+  outline: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+:is(.dark, :root.dark) .download-row__action-btn {
+  color: #94a3b8;
+}
+
+.download-row__action-btn:hover {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+:is(.dark, :root.dark) .download-row__action-btn:hover {
+  background-color: #2a2a2a;
+  color: #f8fafc;
+}
+
+.download-row__action-btn--danger:hover {
+  background-color: #fee2e2;
+  color: #dc2626;
+}
+
+:is(.dark, :root.dark) .download-row__action-btn--danger:hover {
+  background-color: #451a1a;
+  color: #ef4444;
+}
+
+.download-row__btn-icon {
+  width: 16px;
+  height: 16px;
+}
