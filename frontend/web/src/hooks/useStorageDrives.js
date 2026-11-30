@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import useLayout from './useLayout';
 import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
-import { getStorageDrivesApi } from '../api/api';
+import { loadStorageDrivesService } from '../services/serverService';
 import { connectEventsService, subscribeStorageEvents } from '../services/eventsService';
 
 /**
@@ -91,7 +91,7 @@ export default function useStorageDrives() {
     if (!host || !port) return;
 
     try {
-      const res = await getStorageDrivesApi(host, port);
+      const res = await loadStorageDrivesService(host, port);
       if (res.ok && Array.isArray(res.drives)) {
         updateSharedDrives(res.drives);
         setDrives(res.drives);
@@ -132,7 +132,7 @@ export default function useStorageDrives() {
 
     const initStorageData = async () => {
       try {
-        const res = await getStorageDrivesApi(host, port);
+        const res = await loadStorageDrivesService(host, port);
         if (isMounted && res.ok && Array.isArray(res.drives)) {
           updateSharedDrives(res.drives);
           setDrives(res.drives);

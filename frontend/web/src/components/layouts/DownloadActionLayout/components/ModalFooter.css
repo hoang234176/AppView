@@ -1,0 +1,239 @@
+/* Footer & Buttons - Cô lập Scope BEM theo Quy tắc 1 */
+.modal-footer {
+  position: relative;
+  width: 100%;
+  height: 34px;
+  min-height: 34px;
+  overflow: hidden;
+}
+
+.modal-footer__default {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 100%;
+  transition: opacity 0.35s ease, transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.modal-footer__default--hidden {
+  opacity: 0;
+  transform: translateX(16px);
+  pointer-events: none;
+}
+
+.modal-footer__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.modal-footer__btn {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 9999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  border: 1px solid transparent;
+  cursor: default;
+  outline: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+  user-select: none;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.modal-footer__btn-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.modal-footer__btn-icon--close {
+  width: 13px;
+  height: 13px;
+}
+
+.modal-footer__btn-icon--check {
+  width: 13px;
+  height: 13px;
+}
+
+/* Nút New Folder viên thuốc góc trái */
+.modal-footer__btn--new-folder {
+  background-color: #f1f5f9;
+  border-color: #e2e8f0;
+  color: #334155;
+  width: 130px;
+  min-width: 130px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+:is(.dark, :root.dark) .modal-footer__btn--new-folder {
+  background-color: #27272a;
+  border-color: #3f3f46;
+  color: #e4e4e7;
+}
+
+.modal-footer__btn--new-folder:hover {
+  background-color: #e2e8f0;
+}
+
+:is(.dark, :root.dark) .modal-footer__btn--new-folder:hover {
+  background-color: #3f3f46;
+}
+
+/* Thanh input trượt mở rộng qua phải và thu hồi lại về trái chuẩn 400ms */
+.modal-footer__folder-slider {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 34px;
+  width: 130px;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  transition: width 0.4s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.35s ease;
+  z-index: 5;
+}
+
+.modal-footer__folder-slider--expanded {
+  width: 100%;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.modal-footer__folder-inline-input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  background-color: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 9999px;
+  padding: 0 14px;
+  box-sizing: border-box;
+  font-size: 0.8125rem;
+  color: #0f172a;
+  outline: none;
+  cursor: text;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+:is(.dark, :root.dark) .modal-footer__folder-inline-input {
+  background-color: #18181b;
+  border-color: #3f3f46;
+  color: #ffffff;
+}
+
+.modal-footer__folder-inline-input:focus {
+  border-color: #007aff;
+}
+
+:is(.dark, :root.dark) .modal-footer__folder-inline-input:focus {
+  border-color: #3895ff;
+}
+
+.modal-footer__folder-inline-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.modal-footer__btn--cancel-inline {
+  background-color: #f1f5f9;
+  border-color: #e2e8f0;
+  color: #64748b;
+}
+
+:is(.dark, :root.dark) .modal-footer__btn--cancel-inline {
+  background-color: #27272a;
+  border-color: #3f3f46;
+  color: #a1a1aa;
+}
+
+.modal-footer__btn--cancel-inline:hover {
+  background-color: #e2e8f0;
+  color: #0f172a;
+}
+
+:is(.dark, :root.dark) .modal-footer__btn--cancel-inline:hover {
+  background-color: #3f3f46;
+  color: #ffffff;
+}
+
+.modal-footer__btn--create {
+  background-color: #007aff;
+  color: #ffffff;
+}
+
+:is(.dark, :root.dark) .modal-footer__btn--create {
+  background-color: #007aff;
+  color: #ffffff;
+}
+
+.modal-footer__btn--create:hover:not(:disabled) {
+  background-color: #0062cc;
+}
+
+.modal-footer__btn--create:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.modal-footer__btn--cancel {
+  background-color: #f1f5f9;
+  border-color: #e2e8f0;
+  color: #334155;
+}
+
+:is(.dark, :root.dark) .modal-footer__btn--cancel {
+  background-color: #27272a;
+  border-color: #3f3f46;
+  color: #e4e4e7;
+}
+
+.modal-footer__btn--cancel:hover {
+  background-color: #e2e8f0;
+}
+
+:is(.dark, :root.dark) .modal-footer__btn--cancel:hover {
+  background-color: #3f3f46;
+}
+
+.modal-footer__btn--download {
+  background-color: #007aff;
+  color: #ffffff;
+}
+
+:is(.dark, :root.dark) .modal-footer__btn--download {
+  background-color: #007aff;
+  color: #ffffff;
+}
+
+.modal-footer__btn--download:hover:not(:disabled) {
+  background-color: #0062cc;
+}
+
+.modal-footer__btn--download:hover:not(:disabled) {
+  background-color: #0062cc;
+}
+
+.modal-footer__btn--download:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

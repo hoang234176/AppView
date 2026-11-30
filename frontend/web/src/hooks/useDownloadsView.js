@@ -1,19 +1,53 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
+import useDownload from './useDownload';
 
 export default function useDownloadsView() {
-  const [items, setItems] = useState([]);
-  // selectedStatuses: mang cac status duoc tick chon (e.g. ['downloading', 'completed'])
-  const [selectedStatuses, setSelectedStatuses] = useState([]);
-  // selectedTypes: mang cac type duoc tick chon (e.g. ['video', 'image', 'archive'])
-  const [selectedTypes, setSelectedTypes] = useState([]);
+  const {
+    downloads,
+    refreshDownloads,
+  } = useDownload();
+  const items = downloads;
+
+  useEffect(() => {
+    refreshDownloads?.();
+  }, [refreshDownloads]);
+  // activeFilter: 'all' hoac id cua status / type duoc click chon (Single Selection chuan macOS)
+  const [activeFilter, setActiveFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Tinh toan thong ke so luot
+  // Tinh toan thong ke so luot gom ca cac nhanh con phan cap
   const stats = useMemo(() => {
+    const waitingItems = items.filter((item) =>
+      item.status === 'waiting' || item.status === 'downloaded'
+    );
+    const waitingExtract = waitingItems.filter((item) =>
+      item.status === 'downloaded' || item.stage === 'extracting' || item.fileType === 'archive'
+    ).length;
+    const waitingConvert = waitingItems.filter((item) =>
+      item.stage === 'converting' || item.waitingConvert || (item.fileType === 'video' && item.status !== 'downloaded')
+    ).length;
+
+    const warningItems = items.filter((item) => item.status === 'warning');
+    const warningPassword = warningItems.filter((item) =>
+      item.code === 'PASSWORD_REQUIRED' || item.code === 'WRONG_PASSWORD' || item.passwordRequired
+    ).length;
+    const warningQuality = warningItems.filter((item) =>
+      item.code === 'VIDEO_DECISION' || item.code === 'QUALITY_REQUIRED' || item.videoScanState === 'decision'
+    ).length;
+
     return {
       total: items.length,
       downloading: items.filter((item) => item.status === 'downloading').length,
+      waiting: waitingItems.length,
+      waiting_extract: waitingExtract,
+      waiting_convert: waitingConvert,
+      warning: warningItems.length,
+      warning_password: warningPassword,
+      warning_quality: warningQuality,
+      extracting: items.filter((item) => item.status === 'extracting').length,
+      converting: items.filter((item) => item.status === 'converting').length,
       completed: items.filter((item) => item.status === 'completed').length,
+      failed: items.filter((item) => item.status === 'failed').length,
       cancelled: items.filter((item) => item.status === 'cancelled').length,
       video: items.filter((item) => item.fileType === 'video').length,
       image: items.filter((item) => item.fileType === 'image').length,
@@ -21,18 +55,40 @@ export default function useDownloadsView() {
     };
   }, [items]);
 
-  // Loc danh sach theo da chon (multi-select) va Search Query, sap xep moi nhat o tren dau
+  // Loc danh sach theo dung muc activeFilter va Search Query, sap xep moi nhat o tren dau
   const filteredItems = useMemo(() => {
     return items
       .filter((item) => {
-        // Filter by selected statuses (neu rong la All statuses)
-        if (selectedStatuses.length > 0 && !selectedStatuses.includes(item.status)) {
-          return false;
+        // Filter by activeFilter
+        if (activeFilter && activeFilter !== 'all') {
+          if (activeFilter === 'waiting') {
+            if (item.status !== 'waiting' && item.status !== 'downloaded') return false;
+          } else if (activeFilter === 'waiting_extract') {
+            const isMatch = (item.status === 'waiting' || item.status === 'downloaded') &&
+              (item.status === 'downloaded' || item.stage === 'extracting' || item.fileType === 'archive');
+            if (!isMatch) return false;
+          } else if (activeFilter === 'waiting_convert') {
+            const isMatch = (item.status === 'waiting' || item.status === 'downloaded') &&
+              (item.stage === 'converting' || item.waitingConvert || item.fileType === 'video');
+            if (!isMatch) return false;
+          } else if (activeFilter === 'warning') {
+            if (item.status !== 'warning') return false;
+          } else if (activeFilter === 'warning_password') {
+            const isMatch = item.status === 'warning' &&
+              (item.code === 'PASSWORD_REQUIRED' || item.code === 'WRONG_PASSWORD' || item.passwordRequired);
+            if (!isMatch) return false;
+          } else if (activeFilter === 'warning_quality') {
+            const isMatch = item.status === 'warning' &&
+              (item.code === 'VIDEO_DECISION' || item.code === 'QUALITY_REQUIRED' || item.videoScanState === 'decision');
+            if (!isMatch) return false;
+          } else if (['video', 'image', 'archive'].includes(activeFilter)) {
+            if (item.fileType !== activeFilter) return false;
+          } else {
+            // Statuses: downloading, extracting, converting, completed, failed, cancelled
+            if (item.status !== activeFilter) return false;
+          }
         }
-        // Filter by selected types (neu rong la All types)
-        if (selectedTypes.length > 0 && !selectedTypes.includes(item.fileType)) {
-          return false;
-        }
+
         // Filter by search query
         if (searchQuery.trim()) {
           const query = searchQuery.trim().toLowerCase();
@@ -41,108 +97,14 @@ export default function useDownloadsView() {
         return true;
       })
       .sort((a, b) => b.addedAt - a.addedAt);
-  }, [items, selectedStatuses, selectedTypes, searchQuery]);
-
-  // Handlers loc da chon
-  const toggleStatus = (statusId) => {
-    if (statusId === 'all') {
-      setSelectedStatuses([]);
-      return;
-    }
-
-    setSelectedStatuses((prev) => {
-      if (prev.includes(statusId)) {
-        return prev.filter((s) => s !== statusId);
-      }
-      return [...prev, statusId];
-    });
-  };
-
-  const toggleType = (typeId) => {
-    if (typeId === 'all') {
-      setSelectedTypes([]);
-      return;
-    }
-
-    setSelectedTypes((prev) => {
-      if (prev.includes(typeId)) {
-        return prev.filter((t) => t !== typeId);
-      }
-      return [...prev, typeId];
-    });
-  };
-
-  const clearAllFilters = () => {
-    setSelectedStatuses([]);
-    setSelectedTypes([]);
-  };
-
-  // Handlers thao tac UI item
-  const handlePauseResume = (id) => {
-    setItems((prev) =>
-      prev.map((item) => {
-        if (item.id === id && item.status === 'downloading') {
-          return {
-            ...item,
-            isPaused: !item.isPaused,
-            speed: !item.isPaused ? '0 KB/s' : '4.5 MB/s',
-          };
-        }
-        return item;
-      })
-    );
-  };
-
-  const handleCancel = (id) => {
-    setItems((prev) =>
-      prev.map((item) => {
-        if (item.id === id) {
-          return {
-            ...item,
-            status: 'cancelled',
-            errorReason: 'Cancelled by user',
-          };
-        }
-        return item;
-      })
-    );
-  };
-
-  const handleRetry = (id) => {
-    setItems((prev) =>
-      prev.map((item) => {
-        if (item.id === id) {
-          return {
-            ...item,
-            status: 'downloading',
-            progress: 0,
-            speed: '3.2 MB/s',
-            errorReason: undefined,
-            isPaused: false,
-          };
-        }
-        return item;
-      })
-    );
-  };
-
-  const handleRemove = (id) => {
-    setItems((prev) => prev.filter((item) => item.id !== id));
-  };
+  }, [items, activeFilter, searchQuery]);
 
   return {
     items: filteredItems,
     stats,
-    selectedStatuses,
-    selectedTypes,
-    toggleStatus,
-    toggleType,
-    clearAllFilters,
+    activeFilter,
+    setActiveFilter,
     searchQuery,
     setSearchQuery,
-    handlePauseResume,
-    handleCancel,
-    handleRetry,
-    handleRemove,
   };
 }

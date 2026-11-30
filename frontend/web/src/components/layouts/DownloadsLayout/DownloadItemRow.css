@@ -1,7 +1,7 @@
 .download-row {
   min-height: 72px;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 1rem;
   padding: 0.85rem 1.15rem;
   background-color: #f8fafc;
@@ -32,13 +32,15 @@
 }
 
 .download-row__icon-wrapper {
-  align-self: stretch;
+  width: 45px;
+  height: 58px;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   background: transparent;
   color: #4b5563;
+  margin-top: 2px;
 }
 
 :is(.dark, :root.dark) .download-row__icon-wrapper {
@@ -62,10 +64,12 @@
   color: #22c55e;
 }
 
+.download-row__icon-wrapper--failed,
 .download-row__icon-wrapper--cancelled {
   color: #dc2626;
 }
 
+:is(.dark, :root.dark) .download-row__icon-wrapper--failed,
 :is(.dark, :root.dark) .download-row__icon-wrapper--cancelled {
   color: #ef4444;
 }
@@ -146,11 +150,14 @@
   stroke: #22c55e;
 }
 
+.download-row__icon-wrapper--failed .media-card__doc-icon-stroke,
 .download-row__icon-wrapper--cancelled .media-card__doc-icon-stroke,
+:is(.light, :root:not(.dark)) .download-row__icon-wrapper--failed .media-card__doc-icon-stroke,
 :is(.light, :root:not(.dark)) .download-row__icon-wrapper--cancelled .media-card__doc-icon-stroke {
   stroke: #dc2626;
 }
 
+:is(.dark, :root.dark) .download-row__icon-wrapper--failed .media-card__doc-icon-stroke,
 :is(.dark, :root.dark) .download-row__icon-wrapper--cancelled .media-card__doc-icon-stroke {
   stroke: #ef4444;
 }
@@ -216,11 +223,27 @@
   color: #22c55e;
 }
 
+.download-row__meta-text--warning {
+  color: #d97706;
+}
+
+:is(.dark, :root.dark) .download-row__meta-text--warning {
+  color: #f59e0b;
+}
+
 .download-row__meta-text--danger {
   color: #dc2626;
 }
 
-:is(.dark, :root.dark) .download-row__meta-text--danger {
+:is(.dark, :root.dark) .download-row__meta-text--warning {
+  color: #d97706;
+}
+
+:is(.dark, :root.dark) .download-row__meta-text--warning {
+  color: #f59e0b;
+}
+
+.download-row__meta-text--danger {
   color: #ef4444;
 }
 
@@ -334,11 +357,39 @@
   background-color: #f59e0b;
 }
 
+.download-row__progress-fill--extracting {
+  background-color: #3b82f6;
+  animation: download-row-pulse 1.8s ease-in-out infinite;
+}
+
+:is(.dark, :root.dark) .download-row__progress-fill--extracting {
+  background-color: #60a5fa;
+}
+
+.download-row__progress-fill--converting {
+  background-color: #8b5cf6;
+  animation: download-row-pulse 1.8s ease-in-out infinite;
+}
+
+:is(.dark, :root.dark) .download-row__progress-fill--converting {
+  background-color: #a78bfa;
+}
+
+@keyframes download-row-pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
 .download-row__actions {
   display: flex;
   align-items: center;
   gap: 0.4rem;
   flex-shrink: 0;
+  align-self: center;
 }
 
 .download-row__action-btn {
@@ -383,4 +434,137 @@
 .download-row__btn-icon {
   width: 16px;
   height: 16px;
+}
+
+/* ==========================================================================
+   Khung nhập mật khẩu giải nén khi cảnh báo (Kế thừa phong cách Step 3)
+   ========================================================================== */
+.download-row__password-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  width: 100%;
+  max-width: 650px;
+}
+
+.download-row__password-input-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+
+.download-row__password-input {
+  width: 100%;
+  height: 32px;
+  background-color: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 9999px;
+  padding: 0 34px 0 12px;
+  box-sizing: border-box;
+  font-size: 0.8125rem;
+  color: #0f172a;
+  cursor: text;
+  outline: none;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+:is(.dark, :root.dark) .download-row__password-input {
+  background-color: #18181b;
+  border-color: #3f3f46;
+  color: #ffffff;
+}
+
+.download-row__password-input:focus {
+  border-color: #3b82f6;
+  background-color: #ffffff;
+}
+
+:is(.dark, :root.dark) .download-row__password-input:focus {
+  border-color: #60a5fa;
+  background-color: #121214;
+}
+
+.download-row__password-input--error {
+  border-color: #ef4444 !important;
+}
+
+:is(.dark, :root.dark) .download-row__password-input--error {
+  border-color: #f87171 !important;
+}
+
+.download-row__password-input::placeholder {
+  color: #94a3b8;
+}
+
+.download-row__password-toggle-btn {
+  position: absolute;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border: none;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #94a3b8;
+  cursor: default;
+  border-radius: 4px;
+  padding: 0;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.download-row__password-toggle-btn:hover {
+  color: #334155;
+  background-color: #f1f5f9;
+}
+
+:is(.dark, :root.dark) .download-row__password-toggle-btn:hover {
+  color: #f8fafc;
+  background-color: #27272a;
+}
+
+.download-row__password-toggle-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.download-row__extract-btn {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid #007aff;
+  background-color: #007aff;
+  color: #ffffff;
+  border-radius: 9999px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: default;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+  user-select: none;
+}
+
+:is(.dark, :root.dark) .download-row__extract-btn {
+  background-color: #0a84ff;
+  border-color: #0a84ff;
+}
+
+.download-row__extract-btn:hover:not(:disabled) {
+  background-color: #0062cc;
+  border-color: #0062cc;
+}
+
+:is(.dark, :root.dark) .download-row__extract-btn:hover:not(:disabled) {
+  background-color: #0071e3;
+  border-color: #0071e3;
+}
+
+.download-row__extract-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
 }

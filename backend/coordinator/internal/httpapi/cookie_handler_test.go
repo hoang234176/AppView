@@ -158,12 +158,12 @@ func TestCookieEndpointsSuccessWithWorkers(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
 	}
-	var verifyRes protocol.CookieVerifyResult
-	if err := json.Unmarshal(rec.Body.Bytes(), &verifyRes); err != nil {
+	var verifyEnvelope ApiResponse[protocol.CookieVerifyResult]
+	if err := json.Unmarshal(rec.Body.Bytes(), &verifyEnvelope); err != nil {
 		t.Fatal(err)
 	}
-	if !verifyRes.Valid || verifyRes.Message != "Verification succeeded" {
-		t.Fatalf("unexpected verify result: %+v", verifyRes)
+	if verifyEnvelope.Status != "success" || !verifyEnvelope.Data.Valid || verifyEnvelope.Data.Message != "Verification succeeded" {
+		t.Fatalf("unexpected verify result: %+v", verifyEnvelope)
 	}
 
 	// Test Update success
@@ -173,12 +173,12 @@ func TestCookieEndpointsSuccessWithWorkers(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
 	}
-	var updateRes protocol.CookieVerifyResult
-	if err := json.Unmarshal(rec.Body.Bytes(), &updateRes); err != nil {
+	var updateEnvelope ApiResponse[protocol.CookieVerifyResult]
+	if err := json.Unmarshal(rec.Body.Bytes(), &updateEnvelope); err != nil {
 		t.Fatal(err)
 	}
-	if !updateRes.Valid || updateRes.Message != "Verification succeeded" {
-		t.Fatalf("unexpected update result: %+v", updateRes)
+	if updateEnvelope.Status != "success" || !updateEnvelope.Data.Valid || updateEnvelope.Data.Message != "Verification succeeded" {
+		t.Fatalf("unexpected update result: %+v", updateEnvelope)
 	}
 
 	// Test Save (overwrite) success
@@ -188,11 +188,11 @@ func TestCookieEndpointsSuccessWithWorkers(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
 	}
-	var saveRes protocol.CookieSaveResult
-	if err := json.Unmarshal(rec.Body.Bytes(), &saveRes); err != nil {
+	var saveEnvelope ApiResponse[protocol.CookieSaveResult]
+	if err := json.Unmarshal(rec.Body.Bytes(), &saveEnvelope); err != nil {
 		t.Fatal(err)
 	}
-	if !saveRes.Success {
-		t.Fatalf("expected save success=true, got %+v", saveRes)
+	if saveEnvelope.Status != "success" || !saveEnvelope.Data.Success {
+		t.Fatalf("expected save success=true, got %+v", saveEnvelope)
 	}
 }

@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import useLayout from './useLayout';
-import { renameFolderApi } from '../api/api';
+import { renameFolderService } from '../services/folderService';
 import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
 import { validateFileSystemName } from '../utils/mediaUtils';
 
@@ -164,10 +164,10 @@ export default function useRenameModal() {
     setError('');
 
     try {
-      const res = await renameFolderApi(host, port, {
+      const res = await renameFolderService(host, port, {
         drive: activeDriveId,
         path: targetPath,
-        new_name: trimmed,
+        newName: trimmed,
       });
 
       if (!res.ok) {

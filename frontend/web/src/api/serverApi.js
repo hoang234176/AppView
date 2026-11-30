@@ -5,6 +5,7 @@ import {
   DEFAULT_HEALTH_TIMEOUT_MS,
   DEFAULT_STORAGE_DRIVES_TIMEOUT_MS,
 } from './api';
+import ApiResponse from '../utils/ApiResponse';
 
 /**
  * Kiểm tra kết nối tới dịch vụ Coordinator qua endpoint GET /health
@@ -96,23 +97,28 @@ export async function getStorageDrivesApi(
       signal: controller.signal,
     });
 
-    if (!response.ok) {
-      return {
-        ok: false,
-        error: `Server returned HTTP ${response.status}`,
-      };
-    }
+    const apiRes = await ApiResponse.fromFetch(response);
+    const result = apiRes.toResult();
 
-    const data = await response.json();
+    // Đồng bộ thuộc tính drives từ payload
+    const drives = Array.isArray(result.data?.drives)
+      ? result.data.drives
+      : Array.isArray(result.data)
+      ? result.data
+      : [];
+
     return {
-      ok: true,
-      drives: Array.isArray(data?.drives) ? data.drives : [],
+      ok: result.ok,
+      drives,
+      message: result.message,
+      error: result.error,
+      code: result.code,
     };
   } catch (err) {
     if (err.name === 'AbortError') {
-      return { ok: false, error: 'Connection timed out while retrieving storage drives' };
+      return { ok: false, drives: [], error: 'Connection timed out while retrieving storage drives' };
     }
-    return { ok: false, error: err.message || 'Unable to retrieve storage drive information' };
+    return { ok: false, drives: [], error: err.message || 'Unable to retrieve storage drive information' };
   } finally {
     clearTimeout(timeoutId);
   }

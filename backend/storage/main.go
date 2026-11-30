@@ -2,9 +2,10 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
-	"os/exec"
 	"os/signal"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -27,8 +28,22 @@ import (
 
 func main() {
 	configs.LoadEnvironment()
-	if _, err := exec.LookPath("ffmpeg"); err != nil {
-		utils.LogEvent("WARN", "ffmpeg chưa được cài đặt hoặc không có trong PATH; tính năng tạo video thumbnail và convert video sẽ bị lỗi", map[string]any{"error": err.Error()})
+	requiredTools := []utils.ToolSpec{
+		utils.ToolFFmpeg,
+		utils.Tool7Zip,
+	}
+	for _, tool := range requiredTools {
+		if cmd, banner, err := utils.InitToolStartup(context.Background(), tool); err != nil {
+			utils.LogEvent("WARN", fmt.Sprintf("%s chưa được cài đặt", tool.Name), map[string]any{
+				"error":        err.Error(),
+				"installGuide": tool.GetInstallGuide(runtime.GOOS),
+			})
+		} else {
+			utils.LogEvent("INFO", fmt.Sprintf("%s đã sẵn sàng", tool.Name), map[string]any{
+				"command": cmd,
+				"version": banner,
+			})
+		}
 	}
 	if err := metadata.InitDB(); err != nil {
 		utils.LogEvent("WARN", "failed to initialize metadata db", map[string]any{"error": err.Error()})

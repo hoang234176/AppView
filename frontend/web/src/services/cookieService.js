@@ -123,13 +123,18 @@ export function validateCookieDraftInput(rawInput, platformName) {
 export async function verifyCookie(host, port, { platformId, rawInput, platformName }) {
   try {
     const res = await verifyCookiesApi(host, port, platformId, rawInput, DEFAULT_VERIFY_TIMEOUT_MS);
-    if (res.ok && res.valid) {
+    const isSuccess = Boolean(res?.isSuccess || res?.ok);
+    const data = res?.data || res || {};
+    const isValid = Boolean(data.valid);
+    const msg = data.message || res?.message || '';
+
+    if (isSuccess && isValid) {
       return {
         ok: true,
         notification: {
           type: 'success',
           title: 'Cookies Valid',
-          message: res.message || `Cookies for ${platformName} verified active! Click Save to apply.`,
+          message: msg || `Cookies for ${platformName} verified active! Click Save to apply.`,
         },
       };
     }
@@ -138,7 +143,7 @@ export async function verifyCookie(host, port, { platformId, rawInput, platformN
       notification: {
         type: 'warning',
         title: 'Verification Failed',
-        message: res.message || res.error || `Cookies for ${platformName} are invalid or expired.`,
+        message: msg || res?.error || `Cookies for ${platformName} are invalid or expired.`,
       },
     };
   } catch (err) {
@@ -166,13 +171,16 @@ export async function verifyCookie(host, port, { platformId, rawInput, platformN
 export async function saveCookie(host, port, { platformId, rawInput, platformName }) {
   try {
     const res = await saveCookiesApi(host, port, platformId, rawInput);
-    if (!res.ok) {
+    const isSuccess = Boolean(res?.isSuccess || res?.ok);
+    const data = res?.data || res || {};
+
+    if (!isSuccess || (data.success !== undefined && !data.success)) {
       return {
         ok: false,
         notification: {
           type: 'error',
           title: 'Save Failed',
-          message: res.error || `Failed to save cookies for ${platformName}.`,
+          message: res?.message || res?.error || `Failed to save cookies for ${platformName}.`,
         },
       };
     }

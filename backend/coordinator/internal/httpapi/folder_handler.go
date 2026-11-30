@@ -294,9 +294,7 @@ func parseItemMoveRequest(request *http.Request, defaultType string) (protocol.F
 func (h *FolderHandler) GetTreeFolder(writer http.ResponseWriter, request *http.Request) {
 	defer func() {
 		if r := recover(); r != nil {
-			writeJSON(writer, http.StatusInternalServerError, map[string]string{
-				"error": fmt.Sprintf("Internal server error: %v", r),
-			})
+			WriteError(writer, http.StatusInternalServerError, fmt.Sprintf("Internal server error: %v", r), "INTERNAL_ERROR")
 		}
 	}()
 
@@ -307,22 +305,17 @@ func (h *FolderHandler) GetTreeFolder(writer http.ResponseWriter, request *http.
 	tree, err := h.coordinator.GetFolderTree(ctx, drive)
 	if err != nil {
 		statusCode, errMsg := mapFolderServiceError(err)
-		writeJSON(writer, statusCode, map[string]string{"error": errMsg})
+		WriteError(writer, statusCode, errMsg, "FOLDER_TREE_ERROR")
 		return
 	}
 
-	writeJSON(writer, http.StatusOK, map[string]any{
-		"message": "Success",
-		"data":    tree,
-	})
+	WriteSuccess(writer, http.StatusOK, "Folder tree retrieved successfully.", tree)
 }
 
 func (h *FolderHandler) GetFolder(writer http.ResponseWriter, request *http.Request) {
 	defer func() {
 		if r := recover(); r != nil {
-			writeJSON(writer, http.StatusInternalServerError, map[string]string{
-				"error": fmt.Sprintf("Internal server error: %v", r),
-			})
+			WriteError(writer, http.StatusInternalServerError, fmt.Sprintf("Internal server error: %v", r), "INTERNAL_ERROR")
 		}
 	}()
 
@@ -333,22 +326,17 @@ func (h *FolderHandler) GetFolder(writer http.ResponseWriter, request *http.Requ
 	contents, err := h.coordinator.GetFolderContents(ctx, req)
 	if err != nil {
 		statusCode, errMsg := mapFolderServiceError(err)
-		writeJSON(writer, statusCode, map[string]string{"error": errMsg})
+		WriteError(writer, statusCode, errMsg, "FOLDER_CONTENTS_ERROR")
 		return
 	}
 
-	writeJSON(writer, http.StatusOK, map[string]any{
-		"message": "Success",
-		"data":    contents,
-	})
+	WriteSuccess(writer, http.StatusOK, "Folder contents retrieved successfully.", contents)
 }
 
 func (h *FolderHandler) GetFolderStats(writer http.ResponseWriter, request *http.Request) {
 	defer func() {
 		if r := recover(); r != nil {
-			writeJSON(writer, http.StatusInternalServerError, map[string]string{
-				"error": fmt.Sprintf("Internal server error: %v", r),
-			})
+			WriteError(writer, http.StatusInternalServerError, fmt.Sprintf("Internal server error: %v", r), "INTERNAL_ERROR")
 		}
 	}()
 
@@ -364,14 +352,11 @@ func (h *FolderHandler) GetFolderStats(writer http.ResponseWriter, request *http
 	stats, err := h.coordinator.GetFolderStats(ctx, req)
 	if err != nil {
 		statusCode, errMsg := mapFolderServiceError(err)
-		writeJSON(writer, statusCode, map[string]string{"error": errMsg})
+		WriteError(writer, statusCode, errMsg, "FOLDER_STATS_ERROR")
 		return
 	}
 
-	writeJSON(writer, http.StatusOK, map[string]any{
-		"message": "Success",
-		"data":    stats,
-	})
+	WriteSuccess(writer, http.StatusOK, "Folder stats retrieved successfully.", stats)
 }
 
 func (h *FolderHandler) CreateFolder(writer http.ResponseWriter, request *http.Request) {
@@ -384,19 +369,19 @@ func (h *FolderHandler) CreateFolder(writer http.ResponseWriter, request *http.R
 	}()
 
 	if request.Method != http.MethodPost {
-		writeJSON(writer, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		WriteError(writer, http.StatusMethodNotAllowed, "method not allowed", "METHOD_NOT_ALLOWED")
 		return
 	}
 
 	var req protocol.FolderCreateRequestPayload
 	if err := json.NewDecoder(request.Body).Decode(&req); err != nil {
-		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "invalid request payload"})
+		WriteError(writer, http.StatusBadRequest, "invalid request payload", "INVALID_PAYLOAD")
 		return
 	}
 
 	req.Name = strings.TrimSpace(req.Name)
 	if req.Name == "" {
-		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "Folder name cannot be empty"})
+		WriteError(writer, http.StatusBadRequest, "Folder name cannot be empty", "EMPTY_NAME")
 		return
 	}
 
@@ -406,42 +391,40 @@ func (h *FolderHandler) CreateFolder(writer http.ResponseWriter, request *http.R
 	res, err := h.coordinator.CreateFolder(ctx, req)
 	if err != nil {
 		statusCode, errMsg := mapFolderServiceError(err)
-		writeJSON(writer, statusCode, map[string]string{"error": errMsg})
+		WriteError(writer, statusCode, errMsg)
 		return
 	}
 
-	writeJSON(writer, http.StatusCreated, res)
+	WriteSuccess(writer, http.StatusCreated, "Folder created successfully", res)
 }
 
 func (h *FolderHandler) RenameFolder(writer http.ResponseWriter, request *http.Request) {
 	defer func() {
 		if r := recover(); r != nil {
-			writeJSON(writer, http.StatusInternalServerError, map[string]string{
-				"error": fmt.Sprintf("Internal server error: %v", r),
-			})
+			WriteError(writer, http.StatusInternalServerError, fmt.Sprintf("Internal server error: %v", r), "INTERNAL_ERROR")
 		}
 	}()
 
 	if request.Method != http.MethodPatch && request.Method != http.MethodPost {
-		writeJSON(writer, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		WriteError(writer, http.StatusMethodNotAllowed, "method not allowed", "METHOD_NOT_ALLOWED")
 		return
 	}
 
 	var req protocol.FolderRenameRequestPayload
 	if err := json.NewDecoder(request.Body).Decode(&req); err != nil {
-		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "invalid request payload"})
+		WriteError(writer, http.StatusBadRequest, "invalid request payload", "INVALID_PAYLOAD")
 		return
 	}
 
 	req.NewName = strings.TrimSpace(req.NewName)
 	if req.NewName == "" {
-		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "Folder name cannot be empty"})
+		WriteError(writer, http.StatusBadRequest, "Folder name cannot be empty", "EMPTY_NAME")
 		return
 	}
 
 	req.Path = strings.TrimSpace(req.Path)
 	if req.Path == "" || req.Path == "/" || req.Path == "." {
-		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "Cannot rename root drive folder"})
+		WriteError(writer, http.StatusBadRequest, "Cannot rename root drive folder", "ROOT_FORBIDDEN")
 		return
 	}
 
@@ -451,11 +434,11 @@ func (h *FolderHandler) RenameFolder(writer http.ResponseWriter, request *http.R
 	res, err := h.coordinator.RenameFolder(ctx, req)
 	if err != nil {
 		statusCode, errMsg := mapFolderServiceError(err)
-		writeJSON(writer, statusCode, map[string]string{"error": errMsg})
+		WriteError(writer, statusCode, errMsg)
 		return
 	}
 
-	writeJSON(writer, http.StatusOK, res)
+	WriteSuccess(writer, http.StatusOK, "Folder renamed successfully", res)
 }
 
 func (h *FolderHandler) DeleteFolder(writer http.ResponseWriter, request *http.Request) {
@@ -473,20 +456,18 @@ func (h *FolderHandler) DeleteVideo(writer http.ResponseWriter, request *http.Re
 func (h *FolderHandler) deleteItem(writer http.ResponseWriter, request *http.Request, defaultType string) {
 	defer func() {
 		if r := recover(); r != nil {
-			writeJSON(writer, http.StatusInternalServerError, map[string]string{
-				"error": fmt.Sprintf("Internal server error: %v", r),
-			})
+			WriteError(writer, http.StatusInternalServerError, fmt.Sprintf("Internal server error: %v", r), "INTERNAL_ERROR")
 		}
 	}()
 
 	if request.Method != http.MethodDelete && request.Method != http.MethodPost {
-		writeJSON(writer, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		WriteError(writer, http.StatusMethodNotAllowed, "method not allowed", "METHOD_NOT_ALLOWED")
 		return
 	}
 
 	req, err := parseItemDeleteRequest(request, defaultType)
 	if err != nil {
-		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		WriteError(writer, http.StatusBadRequest, err.Error(), "INVALID_REQUEST")
 		return
 	}
 
@@ -496,7 +477,7 @@ func (h *FolderHandler) deleteItem(writer http.ResponseWriter, request *http.Req
 	res, err := h.coordinator.DeleteFolder(ctx, req)
 	if err != nil {
 		statusCode, errMsg := mapFolderServiceError(err)
-		writeJSON(writer, statusCode, map[string]string{"error": errMsg})
+		WriteError(writer, statusCode, errMsg)
 		return
 	}
 
@@ -509,10 +490,7 @@ func (h *FolderHandler) deleteItem(writer http.ResponseWriter, request *http.Req
 		msg = "Video deleted successfully"
 	}
 
-	writeJSON(writer, http.StatusOK, map[string]any{
-		"message": msg,
-		"data":    res,
-	})
+	WriteSuccess(writer, http.StatusOK, msg, res)
 }
 
 func (h *FolderHandler) CopyFolder(writer http.ResponseWriter, request *http.Request) {
@@ -530,20 +508,18 @@ func (h *FolderHandler) CopyVideo(writer http.ResponseWriter, request *http.Requ
 func (h *FolderHandler) copyItem(writer http.ResponseWriter, request *http.Request, defaultType string) {
 	defer func() {
 		if r := recover(); r != nil {
-			writeJSON(writer, http.StatusInternalServerError, map[string]string{
-				"error": fmt.Sprintf("Internal server error: %v", r),
-			})
+			WriteError(writer, http.StatusInternalServerError, fmt.Sprintf("Internal server error: %v", r), "INTERNAL_ERROR")
 		}
 	}()
 
 	if request.Method != http.MethodPost {
-		writeJSON(writer, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		WriteError(writer, http.StatusMethodNotAllowed, "method not allowed", "METHOD_NOT_ALLOWED")
 		return
 	}
 
 	req, err := parseItemCopyRequest(request, defaultType)
 	if err != nil {
-		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		WriteError(writer, http.StatusBadRequest, err.Error(), "INVALID_REQUEST")
 		return
 	}
 
@@ -552,45 +528,33 @@ func (h *FolderHandler) copyItem(writer http.ResponseWriter, request *http.Reque
 	res, err := h.coordinator.CopyFolder(ctx, req)
 	if err != nil {
 		statusCode, errMsg := mapFolderServiceError(err)
-		writeJSON(writer, statusCode, map[string]string{"error": errMsg})
+		WriteError(writer, statusCode, errMsg)
 		return
 	}
 
 	if res.Conflict {
-		writeJSON(writer, http.StatusConflict, map[string]any{
-			"status":        "conflict",
-			"conflict":      true,
-			"conflict_item": res.ConflictItem,
-			"type":          req.Type,
-			"message":       fmt.Sprintf("An item named '%s' already exists in destination", res.ConflictItem),
-			"data":          res,
-		})
+		WriteError(writer, http.StatusConflict, fmt.Sprintf("An item named '%s' already exists in destination", res.ConflictItem), "ITEM_CONFLICT")
 		return
 	}
 
-	writeJSON(writer, http.StatusOK, map[string]any{
-		"message": "Item copied successfully",
-		"data":    res,
-	})
+	WriteSuccess(writer, http.StatusOK, "Item copied successfully", res)
 }
 
 func (h *FolderHandler) CopyBatch(writer http.ResponseWriter, request *http.Request) {
 	defer func() {
 		if r := recover(); r != nil {
-			writeJSON(writer, http.StatusInternalServerError, map[string]string{
-				"error": fmt.Sprintf("Internal server error: %v", r),
-			})
+			WriteError(writer, http.StatusInternalServerError, fmt.Sprintf("Internal server error: %v", r), "INTERNAL_ERROR")
 		}
 	}()
 
 	if request.Method != http.MethodPost {
-		writeJSON(writer, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		WriteError(writer, http.StatusMethodNotAllowed, "method not allowed", "METHOD_NOT_ALLOWED")
 		return
 	}
 
 	req, err := parseBatchCopyRequest(request)
 	if err != nil {
-		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		WriteError(writer, http.StatusBadRequest, err.Error(), "INVALID_REQUEST")
 		return
 	}
 
@@ -598,44 +562,33 @@ func (h *FolderHandler) CopyBatch(writer http.ResponseWriter, request *http.Requ
 	res, err := h.coordinator.CopyBatch(ctx, req)
 	if err != nil {
 		statusCode, errMsg := mapFolderServiceError(err)
-		writeJSON(writer, statusCode, map[string]string{"error": errMsg})
+		WriteError(writer, statusCode, errMsg)
 		return
 	}
 
 	if res.Conflict {
-		writeJSON(writer, http.StatusConflict, map[string]any{
-			"status":        "conflict",
-			"conflict":      true,
-			"conflict_item": res.ConflictItem,
-			"message":       fmt.Sprintf("An item named '%s' already exists in destination", res.ConflictItem),
-			"data":          res,
-		})
+		WriteError(writer, http.StatusConflict, fmt.Sprintf("An item named '%s' already exists in destination", res.ConflictItem), "ITEM_CONFLICT")
 		return
 	}
 
-	writeJSON(writer, http.StatusOK, map[string]any{
-		"message": "Items copied successfully",
-		"data":    res,
-	})
+	WriteSuccess(writer, http.StatusOK, "Items copied successfully", res)
 }
 
 func (h *FolderHandler) BatchDelete(writer http.ResponseWriter, request *http.Request) {
 	defer func() {
 		if r := recover(); r != nil {
-			writeJSON(writer, http.StatusInternalServerError, map[string]string{
-				"error": fmt.Sprintf("Internal server error: %v", r),
-			})
+			WriteError(writer, http.StatusInternalServerError, fmt.Sprintf("Internal server error: %v", r), "INTERNAL_ERROR")
 		}
 	}()
 
 	if request.Method != http.MethodPost && request.Method != http.MethodDelete {
-		writeJSON(writer, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		WriteError(writer, http.StatusMethodNotAllowed, "method not allowed", "METHOD_NOT_ALLOWED")
 		return
 	}
 
 	req, err := parseBatchDeleteRequest(request)
 	if err != nil {
-		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		WriteError(writer, http.StatusBadRequest, err.Error(), "INVALID_REQUEST")
 		return
 	}
 
@@ -645,33 +598,28 @@ func (h *FolderHandler) BatchDelete(writer http.ResponseWriter, request *http.Re
 	res, err := h.coordinator.DeleteBatch(ctx, req)
 	if err != nil {
 		statusCode, errMsg := mapFolderServiceError(err)
-		writeJSON(writer, statusCode, map[string]string{"error": errMsg})
+		WriteError(writer, statusCode, errMsg)
 		return
 	}
 
-	writeJSON(writer, http.StatusOK, map[string]any{
-		"message": "Batch delete completed successfully",
-		"data":    res,
-	})
+	WriteSuccess(writer, http.StatusOK, "Batch delete completed successfully", res)
 }
 
 func (h *FolderHandler) BatchMove(writer http.ResponseWriter, request *http.Request) {
 	defer func() {
 		if r := recover(); r != nil {
-			writeJSON(writer, http.StatusInternalServerError, map[string]string{
-				"error": fmt.Sprintf("Internal server error: %v", r),
-			})
+			WriteError(writer, http.StatusInternalServerError, fmt.Sprintf("Internal server error: %v", r), "INTERNAL_ERROR")
 		}
 	}()
 
 	if request.Method != http.MethodPost {
-		writeJSON(writer, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		WriteError(writer, http.StatusMethodNotAllowed, "method not allowed", "METHOD_NOT_ALLOWED")
 		return
 	}
 
 	req, err := parseBatchMoveRequest(request)
 	if err != nil {
-		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		WriteError(writer, http.StatusBadRequest, err.Error(), "INVALID_REQUEST")
 		return
 	}
 
@@ -681,25 +629,16 @@ func (h *FolderHandler) BatchMove(writer http.ResponseWriter, request *http.Requ
 	res, err := h.coordinator.MoveBatch(ctx, req)
 	if err != nil {
 		statusCode, errMsg := mapFolderServiceError(err)
-		writeJSON(writer, statusCode, map[string]string{"error": errMsg})
+		WriteError(writer, statusCode, errMsg)
 		return
 	}
 
 	if res.Conflict {
-		writeJSON(writer, http.StatusConflict, map[string]any{
-			"status":        "conflict",
-			"conflict":      true,
-			"conflict_item": res.ConflictItem,
-			"message":       fmt.Sprintf("An item named '%s' already exists in destination", res.ConflictItem),
-			"data":          res,
-		})
+		WriteError(writer, http.StatusConflict, fmt.Sprintf("An item named '%s' already exists in destination", res.ConflictItem), "ITEM_CONFLICT")
 		return
 	}
 
-	writeJSON(writer, http.StatusOK, map[string]any{
-		"message": "Items moved successfully",
-		"data":    res,
-	})
+	WriteSuccess(writer, http.StatusOK, "Items moved successfully", res)
 }
 
 func (h *FolderHandler) MoveFolder(writer http.ResponseWriter, request *http.Request) {
@@ -717,20 +656,18 @@ func (h *FolderHandler) MoveVideo(writer http.ResponseWriter, request *http.Requ
 func (h *FolderHandler) moveItem(writer http.ResponseWriter, request *http.Request, defaultType string) {
 	defer func() {
 		if r := recover(); r != nil {
-			writeJSON(writer, http.StatusInternalServerError, map[string]string{
-				"error": fmt.Sprintf("Internal server error: %v", r),
-			})
+			WriteError(writer, http.StatusInternalServerError, fmt.Sprintf("Internal server error: %v", r), "INTERNAL_ERROR")
 		}
 	}()
 
 	if request.Method != http.MethodPost {
-		writeJSON(writer, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		WriteError(writer, http.StatusMethodNotAllowed, "method not allowed", "METHOD_NOT_ALLOWED")
 		return
 	}
 
 	req, err := parseItemMoveRequest(request, defaultType)
 	if err != nil {
-		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		WriteError(writer, http.StatusBadRequest, err.Error(), "INVALID_REQUEST")
 		return
 	}
 
@@ -739,24 +676,14 @@ func (h *FolderHandler) moveItem(writer http.ResponseWriter, request *http.Reque
 	res, err := h.coordinator.MoveFolder(ctx, req)
 	if err != nil {
 		statusCode, errMsg := mapFolderServiceError(err)
-		writeJSON(writer, statusCode, map[string]string{"error": errMsg})
+		WriteError(writer, statusCode, errMsg)
 		return
 	}
 
 	if res.Conflict {
-		writeJSON(writer, http.StatusConflict, map[string]any{
-			"status":        "conflict",
-			"conflict":      true,
-			"conflict_item": res.ConflictItem,
-			"type":          req.Type,
-			"message":       fmt.Sprintf("An item named '%s' already exists in destination", res.ConflictItem),
-			"data":          res,
-		})
+		WriteError(writer, http.StatusConflict, fmt.Sprintf("An item named '%s' already exists in destination", res.ConflictItem), "ITEM_CONFLICT")
 		return
 	}
 
-	writeJSON(writer, http.StatusOK, map[string]any{
-		"message": "Item moved successfully",
-		"data":    res,
-	})
+	WriteSuccess(writer, http.StatusOK, "Item moved successfully", res)
 }

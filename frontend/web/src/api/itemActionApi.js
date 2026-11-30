@@ -26,6 +26,7 @@ import {
   DEFAULT_MOVE_VIDEO_TIMEOUT_MS,
   DEFAULT_MOVE_BATCH_TIMEOUT_MS,
 } from './api';
+import ApiResponse from '../utils/ApiResponse';
 
 /**
  * Xóa thư mục qua Coordinator API
@@ -36,7 +37,7 @@ import {
  * @param {string} defaultItemName - Tên hiển thị của mục
  * @param {{ drive: string, path: string }} params - Thông tin thư mục cần xóa
  * @param {number} timeoutMs - Thời gian chờ tối đa (mặc định: 10000ms)
- * @returns {Promise<{ ok: boolean, data?: object, message?: string, error?: string }>}
+ * @returns {Promise<ApiResponse<object>>}
  */
 async function deleteItemApi(
   host,
@@ -50,10 +51,7 @@ async function deleteItemApi(
   const targetPort = String(port || '').trim();
 
   if (!targetHost || !targetPort) {
-    return {
-      ok: false,
-      error: 'Missing server host or port from session.',
-    };
+    return ApiResponse.error('Missing server host or port from session.', 'MISSING_HOST_PORT');
   }
 
   const queryParams = new URLSearchParams();
@@ -74,31 +72,12 @@ async function deleteItemApi(
       signal: controller.signal,
     });
 
-    const json = await response.json().catch(() => null);
-
-    if (!response.ok) {
-      return {
-        ok: false,
-        error: json?.error || `Server responded with HTTP ${response.status}`,
-      };
-    }
-
-    return {
-      ok: true,
-      data: json?.data || json,
-      message: json?.message || `${defaultItemName} deleted successfully`,
-    };
+    return await ApiResponse.fromFetch(response);
   } catch (err) {
     if (err.name === 'AbortError') {
-      return {
-        ok: false,
-        error: `Delete request timed out (${timeoutMs / 1000}s).`,
-      };
+      return ApiResponse.error(`Delete request timed out (${timeoutMs / 1000}s).`, 'TIMEOUT');
     }
-    return {
-      ok: false,
-      error: err.message || 'Error communicating with server.',
-    };
+    return ApiResponse.error(err.message || 'Error communicating with server.', 'NETWORK_ERROR');
   } finally {
     clearTimeout(timer);
   }
@@ -203,10 +182,7 @@ async function postItemOperation(endpoint, actionName, host, port, payload = {},
   const targetPort = String(port || '').trim();
 
   if (!targetHost || !targetPort) {
-    return {
-      ok: false,
-      error: 'Missing server host or port from session.',
-    };
+    return ApiResponse.error('Missing server host or port from session.', 'MISSING_HOST_PORT');
   }
 
   const url = `http://${targetHost}:${targetPort}${endpoint}`;
@@ -224,40 +200,12 @@ async function postItemOperation(endpoint, actionName, host, port, payload = {},
       signal: controller.signal,
     });
 
-    const json = await response.json().catch(() => null);
-
-    if (!response.ok) {
-      if (response.status === 409 || json?.conflict === true) {
-        return {
-          ok: false,
-          isConflict: true,
-          conflictItem: json?.conflict_item || json?.data?.conflict_item || json?.data?.ConflictItem,
-          conflictData: json?.data || json,
-          error: json?.message || 'Item already exists in destination.',
-        };
-      }
-      return {
-        ok: false,
-        error: json?.error || `Server responded with HTTP ${response.status}`,
-      };
-    }
-
-    return {
-      ok: true,
-      data: json?.data || json,
-      message: json?.message || `${actionName} completed successfully`,
-    };
+    return await ApiResponse.fromFetch(response);
   } catch (err) {
     if (err.name === 'AbortError') {
-      return {
-        ok: false,
-        error: `${actionName} request timed out (${timeoutMs / 1000}s).`,
-      };
+      return ApiResponse.error(`${actionName} request timed out (${timeoutMs / 1000}s).`, 'TIMEOUT');
     }
-    return {
-      ok: false,
-      error: err.message || 'Error communicating with server.',
-    };
+    return ApiResponse.error(err.message || 'Error communicating with server.', 'NETWORK_ERROR');
   } finally {
     if (timer) {
       clearTimeout(timer);

@@ -18,6 +18,7 @@ let isExplicitlyClosed = false;
 const filesystemListeners = new Set();
 const storageListeners = new Set();
 const batchProgressListeners = new Set();
+const downloadEventListeners = new Set();
 
 /**
  * Xây dựng URL WebSocket an toàn dựa trên giao thức hiện tại
@@ -102,6 +103,8 @@ function handleIncomingSocketMessage(rawData) {
     notifySubscribers(batchProgressListeners, message);
   } else if (messageType === 'storage.info' && Array.isArray(message?.storageInfo?.drives)) {
     notifySubscribers(storageListeners, message.storageInfo.drives);
+  } else if (messageType === 'download_event') {
+    notifySubscribers(downloadEventListeners, message.download || message);
   }
 }
 
@@ -243,10 +246,24 @@ export function subscribeBatchProgress(callback) {
   };
 }
 
+/**
+ * Đăng ký lắng nghe sự kiện tải tệp tin theo thời gian thực (download_event)
+ * @param {(event: { jobId: string, kind: string }) => void} callback
+ * @returns {() => void} Hàm hủy đăng ký (unsubscribe)
+ */
+export function subscribeDownloadEvents(callback) {
+  if (typeof callback !== 'function') return () => {};
+  downloadEventListeners.add(callback);
+  return () => {
+    downloadEventListeners.delete(callback);
+  };
+}
+
 export default {
   connectEventsService,
   disconnectEventsService,
   subscribeFilesystemEvents,
   subscribeStorageEvents,
   subscribeBatchProgress,
+  subscribeDownloadEvents,
 };

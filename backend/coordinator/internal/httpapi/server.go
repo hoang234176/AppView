@@ -3,6 +3,7 @@ package httpapi
 import (
 	"net/http"
 
+	v2 "appview/coordinator/internal/httpapi/v2"
 	"appview/coordinator/internal/service"
 )
 
@@ -13,6 +14,15 @@ func Register(mux *http.ServeMux, coordinator *service.Coordinator) {
 	mux.HandleFunc("GET /api/v1/tasks/{id}", api.Get)
 	mux.HandleFunc("POST /api/v1/download", downloads.Create)
 	mux.HandleFunc("POST /api/v1/download/preview", downloads.Preview)
+
+	// v2 API Endpoints (Stateless)
+	v2Probe := v2.NewProbeHandler(coordinator)
+	mux.HandleFunc("POST /api/v2/download/probe", v2Probe.HandleProbe)
+	v2Confirm := v2.NewConfirmHandler(coordinator)
+	mux.HandleFunc("POST /api/v2/download/confirm", v2Confirm.HandleConfirm)
+	v2List := v2.NewListHandler(coordinator)
+	mux.HandleFunc("GET /api/v2/download", v2List.HandleList)
+	mux.HandleFunc("GET /api/v2/download/{id}", v2List.HandleGet)
 	mux.HandleFunc("GET /api/v1/download", downloads.List)
 	mux.HandleFunc("GET /api/v1/storage", downloads.StorageInfo)
 	mux.HandleFunc("GET /api/v1/download/{id}", downloads.Get)

@@ -13,6 +13,7 @@ import {
   DEFAULT_CREATE_FOLDER_TIMEOUT_MS,
   DEFAULT_RENAME_FOLDER_TIMEOUT_MS,
 } from './api';
+import ApiResponse from '../utils/ApiResponse';
 
 /**
  * Lấy cây thư mục đệ quy của một ổ cứng qua Coordinator (GET /api/v1/tree-folder?drive=...)
@@ -47,27 +48,27 @@ export async function getFolderTreeApi(host, port, drive = '', timeoutMs = DEFAU
       signal: controller.signal,
     });
 
-    if (!response.ok) {
-      return {
-        ok: false,
-        error: `Server responded with HTTP ${response.status}`,
-      };
-    }
+    const apiRes = await ApiResponse.fromFetch(response);
+    const result = apiRes.toResult();
 
-    const json = await response.json();
     return {
-      ok: true,
-      data: Array.isArray(json?.data) ? json.data : [],
+      ok: result.ok,
+      data: Array.isArray(result.data) ? result.data : [],
+      message: result.message,
+      error: result.error,
+      code: result.code,
     };
   } catch (err) {
     if (err.name === 'AbortError') {
       return {
         ok: false,
+        data: [],
         error: `Timed out loading folder tree (${Math.round(timeoutMs / 1000)}s).`,
       };
     }
     return {
       ok: false,
+      data: [],
       error: err.message || 'Failed to load folder tree from server.',
     };
   } finally {
@@ -123,35 +124,41 @@ export async function getFolderContentsApi(
       signal: controller.signal,
     });
 
-    if (!response.ok) {
-      return {
-        ok: false,
-        error: `Server responded with HTTP ${response.status}`,
-      };
-    }
+    const apiRes = await ApiResponse.fromFetch(response);
+    const result = apiRes.toResult();
 
-    const json = await response.json();
+    const fallbackData = {
+      currentPath: '',
+      current_path: '',
+      folders: [],
+      pictures: [],
+      videos: [],
+      totalFolders: 0,
+      total_folders: 0,
+      totalPictures: 0,
+      total_pictures: 0,
+      totalVideos: 0,
+      total_videos: 0,
+    };
+
     return {
-      ok: true,
-      data: json?.data || {
-        current_path: '',
-        folders: [],
-        pictures: [],
-        videos: [],
-        total_folders: 0,
-        total_pictures: 0,
-        total_videos: 0,
-      },
+      ok: result.ok,
+      data: result.data && typeof result.data === 'object' ? result.data : fallbackData,
+      message: result.message,
+      error: result.error,
+      code: result.code,
     };
   } catch (err) {
     if (err.name === 'AbortError') {
       return {
         ok: false,
+        data: null,
         error: `Timed out loading folder contents (${Math.round(timeoutMs / 1000)}s).`,
       };
     }
     return {
       ok: false,
+      data: null,
       error: err.message || 'Failed to load folder contents from server.',
     };
   } finally {
@@ -202,27 +209,27 @@ export async function getFolderStatsApi(
       signal: controller.signal,
     });
 
-    if (!response.ok) {
-      return {
-        ok: false,
-        error: `Server responded with HTTP ${response.status}`,
-      };
-    }
+    const apiRes = await ApiResponse.fromFetch(response);
+    const result = apiRes.toResult();
 
-    const json = await response.json();
     return {
-      ok: true,
-      data: json.data || json,
+      ok: result.ok,
+      data: result.data || null,
+      message: result.message,
+      error: result.error,
+      code: result.code,
     };
   } catch (err) {
     if (err.name === 'AbortError') {
       return {
         ok: false,
+        data: null,
         error: `Folder stats request timed out (${Math.round(timeoutMs / 1000)}s).`,
       };
     }
     return {
       ok: false,
+      data: null,
       error: err.message || 'Unable to retrieve folder stats from server.',
     };
   } finally {
@@ -236,7 +243,7 @@ export async function getFolderStatsApi(
  * @param {string|number} port - Cổng của Coordinator từ session
  * @param {{ drive: string, path: string, name: string }} payload - Thông tin thư mục
  * @param {number} timeoutMs - Thời gian chờ tối đa (mặc định: 10000ms)
- * @returns {Promise<{ ok: boolean, data?: object, message?: string, error?: string }>}
+ * @returns {Promise<ApiResponse<object>>}
  */
 export async function createFolderApi(
   host,
@@ -248,18 +255,12 @@ export async function createFolderApi(
   const targetPort = String(port || '').trim();
 
   if (!targetHost || !targetPort) {
-    return {
-      ok: false,
-      error: 'Missing server host or port from session.',
-    };
+    return ApiResponse.error('Missing server host or port from session.', 'MISSING_HOST_PORT');
   }
 
   const name = String(payload.name || '').trim();
   if (!name) {
-    return {
-      ok: false,
-      error: 'Folder name cannot be empty.',
-    };
+    return ApiResponse.error('Folder name cannot be empty.', 'EMPTY_NAME');
   }
 
   const url = `http://${targetHost}:${targetPort}${CREATE_FOLDER_API}`;
@@ -281,31 +282,12 @@ export async function createFolderApi(
       signal: controller.signal,
     });
 
-    const json = await response.json().catch(() => null);
-
-    if (!response.ok) {
-      return {
-        ok: false,
-        error: json?.error || `Server responded with HTTP ${response.status}`,
-      };
-    }
-
-    return {
-      ok: true,
-      data: json?.data || json,
-      message: json?.message || 'Folder created successfully',
-    };
+    return await ApiResponse.fromFetch(response);
   } catch (err) {
     if (err.name === 'AbortError') {
-      return {
-        ok: false,
-        error: `Create folder request timed out (${timeoutMs / 1000}s).`,
-      };
+      return ApiResponse.error(`Create folder request timed out (${timeoutMs / 1000}s).`, 'TIMEOUT');
     }
-    return {
-      ok: false,
-      error: err.message || 'Connection error while creating folder.',
-    };
+    return ApiResponse.error(err.message || 'Connection error while creating folder.', 'NETWORK_ERROR');
   } finally {
     clearTimeout(timer);
   }
@@ -317,7 +299,7 @@ export async function createFolderApi(
  * @param {string|number} port - Cổng của Coordinator từ session
  * @param {{ drive: string, path: string, new_name: string }} payload - Thông tin đổi tên thư mục
  * @param {number} timeoutMs - Thời gian chờ tối đa (mặc định: 10000ms)
- * @returns {Promise<{ ok: boolean, data?: object, message?: string, error?: string }>}
+ * @returns {Promise<ApiResponse<object>>}
  */
 export async function renameFolderApi(
   host,
@@ -329,18 +311,12 @@ export async function renameFolderApi(
   const targetPort = String(port || '').trim();
 
   if (!targetHost || !targetPort) {
-    return {
-      ok: false,
-      error: 'Missing server host or port from session.',
-    };
+    return ApiResponse.error('Missing server host or port from session.', 'MISSING_HOST_PORT');
   }
 
-  const newName = String(payload.new_name || '').trim();
+  const newName = String(payload.new_name || payload.newName || '').trim();
   if (!newName) {
-    return {
-      ok: false,
-      error: 'Folder name cannot be empty.',
-    };
+    return ApiResponse.error('Folder name cannot be empty.', 'EMPTY_NAME');
   }
 
   const url = `http://${targetHost}:${targetPort}${RENAME_FOLDER_API}`;
@@ -362,31 +338,12 @@ export async function renameFolderApi(
       signal: controller.signal,
     });
 
-    const json = await response.json().catch(() => null);
-
-    if (!response.ok) {
-      return {
-        ok: false,
-        error: json?.error || `Server responded with HTTP ${response.status}`,
-      };
-    }
-
-    return {
-      ok: true,
-      data: json?.data || json,
-      message: json?.message || 'Folder renamed successfully',
-    };
+    return await ApiResponse.fromFetch(response);
   } catch (err) {
     if (err.name === 'AbortError') {
-      return {
-        ok: false,
-        error: `Rename request timed out (${timeoutMs / 1000}s).`,
-      };
+      return ApiResponse.error(`Rename request timed out (${timeoutMs / 1000}s).`, 'TIMEOUT');
     }
-    return {
-      ok: false,
-      error: err.message || 'Error communicating with server.',
-    };
+    return ApiResponse.error(err.message || 'Error communicating with server.', 'NETWORK_ERROR');
   } finally {
     clearTimeout(timer);
   }

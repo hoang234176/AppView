@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import useLayout from './useLayout';
-import { createFolderApi } from '../api/api';
+import { createFolderService } from '../services/folderService';
 import { resolveCoordinatorHostPort } from '../utils/cookieUtils';
 import { validateFileSystemName } from '../utils/mediaUtils';
 
@@ -121,7 +121,7 @@ export default function useNewFolderModal() {
     setError('');
 
     try {
-      const res = await createFolderApi(host, port, {
+      const res = await createFolderService(host, port, {
         drive: activeDriveId,
         path: currentPath,
         name: trimmed,

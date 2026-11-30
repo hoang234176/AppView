@@ -111,34 +111,40 @@ export function resolveCoordinatorHostPort(serverConfig) {
 
 /**
  * Đánh giá phản hồi cập nhật cookie từ Coordinator và trả về trạng thái cùng thông báo tương ứng
- * @param {object} res - Phản hồi từ updateCookiesApi
+ * @param {object} res - Phản hồi từ updateCookiesApi (hỗ trợ cả ApiResponse và legacy result)
  * @param {string} platformName - Tên hiển thị của nền tảng
  * @returns {{ nextStatus: 'active' | 'empty' | 'expired', notification: object | null }}
  */
 export function evaluateCookieUpdateResult(res, platformName) {
-  if (!res.ok) {
+  const isSuccess = Boolean(res?.isSuccess || res?.ok);
+  const data = res?.data || res || {};
+  const isValid = Boolean(data.valid);
+  const message = String(data.message || res?.message || '');
+  const errorMsg = String(res?.message || res?.error || '');
+
+  if (!isSuccess) {
     return {
       nextStatus: 'empty',
       notification: {
         type: 'error',
         title: 'Update Error',
-        message: res.error || `Failed to update ${platformName} cookies.`,
+        message: errorMsg || `Failed to update ${platformName} cookies.`,
       },
     };
   }
 
-  if (res.valid) {
+  if (isValid) {
     return {
       nextStatus: 'active',
       notification: {
         type: 'success',
         title: 'Cookies Updated',
-        message: `Cookies for ${platformName} are updated and active.`,
+        message: message || `Cookies for ${platformName} are updated and active.`,
       },
     };
   }
 
-  const msg = (res.message || '').toLowerCase();
+  const msg = message.toLowerCase();
   const isEmpty =
     msg.includes('no cookies') ||
     msg.includes('empty') ||

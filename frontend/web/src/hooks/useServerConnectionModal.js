@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import useLayout from './useLayout';
-import { checkCoordinatorHealth } from '../api/api';
+import { checkServerHealthService } from '../services/serverService';
 
 /**
  * Custom Hook quản lý logic kết nối server cho ServerConnectionModal
@@ -105,7 +105,7 @@ export default function useServerConnectionModal() {
 
     try {
       const [result] = await Promise.all([
-        checkCoordinatorHealth(targetHost, targetPort),
+        checkServerHealthService(targetHost, targetPort),
         new Promise((resolve) => setTimeout(resolve, 400)),
       ]);
 

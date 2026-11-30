@@ -1,0 +1,138 @@
+/* Bước 1: Khung chọn loại tải về */
+.step1-type-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.step1-type-heading {
+  text-align: center;
+  margin-bottom: 24px;
+}
+
+.step1-type-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+:is(.dark, :root.dark) .step1-type-title {
+  color: #f8fafc;
+}
+
+.step1-type-description {
+  margin: 6px 0 0 0;
+  font-size: 0.875rem;
+  color: #64748b;
+}
+
+:is(.dark, :root.dark) .step1-type-description {
+  color: #94a3b8;
+}
+
+/* 2 Thẻ lớn ở giữa */
+.step1-type-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  width: 100%;
+  max-width: 560px;
+}
+
+@media (max-width: 560px) {
+  .step1-type-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.step1-type-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 24px 20px;
+  background-color: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 14px;
+  cursor: default;
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+  box-sizing: border-box;
+}
+
+:is(.dark, :root.dark) .step1-type-card {
+  background-color: #1e1e20;
+  border-color: #2e2e32;
+}
+
+.step1-type-card:hover {
+  background-color: #f1f5f9;
+  border-color: #3b82f6;
+  transform: translateY(-2px);
+}
+
+:is(.dark, :root.dark) .step1-type-card:hover {
+  background-color: #26262a;
+  border-color: #3b82f6;
+}
+
+.step1-type-card__icon-box {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background-color: #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 14px;
+  color: #1e293b;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+:is(.dark, :root.dark) .step1-type-card__icon-box {
+  background-color: #2e2e32;
+  color: #e4e4e7;
+}
+
+.step1-type-card:hover .step1-type-card__icon-box {
+  background-color: #3b82f6;
+  color: #ffffff;
+}
+
+.step1-type-card__icon {
+  width: 26px;
+  height: 26px;
+}
+
+.step1-type-card__content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.step1-type-card__title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+:is(.dark, :root.dark) .step1-type-card__title {
+  color: #f8fafc;
+}
+
+.step1-type-card__desc {
+  margin: 6px 0 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: #64748b;
+}
+
+:is(.dark, :root.dark) .step1-type-card__desc {
+  color: #94a3b8;
+}

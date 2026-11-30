@@ -14,6 +14,8 @@ const (
 	Queued      State = "queued"
 	Resolving   State = "resolving"
 	Downloading State = "downloading"
+	Extracting  State = "extracting"
+	Warning     State = "warning"
 	Completed   State = "completed"
 	Failed      State = "failed"
 )
@@ -38,6 +40,8 @@ type Job struct {
 	Drive             string                       `json:"drive,omitempty"`
 	State             State                        `json:"state"`
 	Stage             string                       `json:"stage,omitempty"`
+	Code              string                       `json:"code,omitempty"`
+	Message           string                       `json:"message,omitempty"`
 	ResolveTaskID     string                       `json:"resolveTaskId,omitempty"`
 	StorageTaskID     string                       `json:"storageTaskId,omitempty"`
 	CurrentTaskID     string                       `json:"currentTaskId,omitempty"`

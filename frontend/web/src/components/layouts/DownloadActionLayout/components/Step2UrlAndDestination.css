@@ -1,0 +1,176 @@
+/* Bước 2: Nhập Link và Chọn nơi lưu - Cô lập Scope theo Quy tắc 1 */
+.step2-url-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.step2-url-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.step2-field-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+:is(.dark, :root.dark) .step2-field-label {
+  color: #cbd5e1;
+}
+
+/* Wrapper bọc ngoài input để định vị các nút hành động bên trong */
+.step2-input-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.step2-input {
+  width: 100%;
+  height: 38px;
+  background-color: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  font-size: 0.875rem;
+  color: #0f172a;
+  cursor: text;
+  outline: none;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+:is(.dark, :root.dark) .step2-input {
+  background-color: #18181b;
+  border-color: #3f3f46;
+  color: #ffffff;
+}
+
+.step2-input:focus {
+  border-color: #3b82f6;
+  background-color: #ffffff;
+}
+
+:is(.dark, :root.dark) .step2-input:focus {
+  border-color: #60a5fa;
+  background-color: #121214;
+}
+
+/* Trạng thái lỗi cú pháp khi nhấn Next */
+.step2-input.is-error {
+  border-color: #ef4444;
+  background-color: #fef2f2;
+}
+
+:is(.dark, :root.dark) .step2-input.is-error {
+  border-color: #f87171;
+  background-color: #271414;
+}
+
+.step2-input.is-error:focus {
+  border-color: #dc2626;
+}
+
+:is(.dark, :root.dark) .step2-input.is-error:focus {
+  border-color: #ef4444;
+}
+
+.step2-input::placeholder {
+  color: #94a3b8;
+}
+
+/* Ô nhập liên kết dạng viên thuốc đồng nhất giao diện */
+.step2-input--url {
+  border-radius: 9999px;
+  padding-left: 14px;
+  padding-right: 96px;
+}
+
+/* Cụm nút hành động bên trong lòng input (Lựa chọn B: Paste & X) */
+.step2-input-actions {
+  position: absolute;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  z-index: 2;
+}
+
+.step2-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: #64748b;
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: default;
+  outline: none;
+  user-select: none;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+:is(.dark, :root.dark) .step2-action-btn {
+  color: #a1a1aa;
+}
+
+.step2-action-btn:hover {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+:is(.dark, :root.dark) .step2-action-btn:hover {
+  background-color: #27272a;
+  color: #f8fafc;
+}
+
+.step2-action-btn--clear {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.step2-action-btn--paste {
+  background-color: #f1f5f9;
+  border-color: #e2e8f0;
+}
+
+:is(.dark, :root.dark) .step2-action-btn--paste {
+  background-color: #27272a;
+  border-color: #3f3f46;
+}
+
+.step2-action-btn--paste:hover {
+  background-color: #e2e8f0;
+  border-color: #cbd5e1;
+}
+
+:is(.dark, :root.dark) .step2-action-btn--paste:hover {
+  background-color: #3f3f46;
+  border-color: #52525b;
+}
+
+.step2-action-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.step2-action-icon--clear {
+  width: 12px;
+  height: 12px;
+}
+
+.step2-action-text {
+  line-height: 1;
+}

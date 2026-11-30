@@ -2,12 +2,10 @@ import {
   VERIFY_COOKIES_API,
   UPDATE_COOKIES_API,
   SAVE_COOKIES_API,
-  GET_COOKIE_CONTENT_API,
-  HTTP_METHOD_GET,
   HTTP_METHOD_POST,
-  DEFAULT_HEALTH_TIMEOUT_MS,
   DEFAULT_VERIFY_TIMEOUT_MS,
 } from './api';
+import ApiResponse from '../utils/ApiResponse';
 
 /**
  * Kiểm tra cookie của một nền tảng MXH qua Coordinator (POST /api/v1/cookies/verify)
@@ -18,7 +16,7 @@ import {
  * @param {string} platform - Tên nền tảng (facebook, youtube, tiktok, instagram, x)
  * @param {string} cookies - Chuỗi Netscape cookies (hoặc để rỗng nếu kiểm tra cookie đã lưu)
  * @param {number} timeoutMs - Thời gian chờ tối đa (mặc định: 65000ms)
- * @returns {Promise<{ ok: boolean, valid?: boolean, message?: string, error?: string }>}
+ * @returns {Promise<ApiResponse<{ valid: boolean, message: string, platform?: string }>>}
  */
 export async function verifyCookiesApi(
   host,
@@ -31,18 +29,12 @@ export async function verifyCookiesApi(
   const targetPort = String(port || '').trim();
 
   if (!targetHost || !targetPort) {
-    return {
-      ok: false,
-      error: 'Missing server host or port from session.',
-    };
+    return ApiResponse.error('Missing server host or port from session.', 'MISSING_HOST_PORT');
   }
 
   const targetPlatform = String(platform || '').trim();
   if (!targetPlatform) {
-    return {
-      ok: false,
-      error: 'Platform name is required.',
-    };
+    return ApiResponse.error('Platform name is required.', 'MISSING_PLATFORM');
   }
 
   const url = `http://${targetHost}:${targetPort}${VERIFY_COOKIES_API}`;
@@ -63,37 +55,19 @@ export async function verifyCookiesApi(
       signal: controller.signal,
     });
 
-    const data = await response.json().catch(() => null);
-
-    if (!response.ok) {
-      const errMsg = data?.error || `Server responded with HTTP ${response.status}`;
-      return {
-        ok: false,
-        valid: false,
-        message: errMsg,
-        error: errMsg,
-      };
-    }
-
-    return {
-      ok: true,
-      valid: Boolean(data?.valid),
-      message: data?.message || '',
-    };
+    return await ApiResponse.fromFetch(response);
   } catch (err) {
     if (err.name === 'AbortError') {
-      return {
-        ok: false,
-        valid: false,
-        error: `Verification for ${targetPlatform} timed out (${Math.round(timeoutMs / 1000)}s).`,
-      };
+      return ApiResponse.error(
+        `Verification for ${targetPlatform} timed out (${Math.round(timeoutMs / 1000)}s).`,
+        'TIMEOUT'
+      );
     }
 
-    return {
-      ok: false,
-      valid: false,
-      error: err.message || 'Error sending cookie verification request to server.',
-    };
+    return ApiResponse.error(
+      err.message || 'Error sending cookie verification request to server.',
+      'NETWORK_ERROR'
+    );
   } finally {
     clearTimeout(timer);
   }
@@ -106,7 +80,7 @@ export async function verifyCookiesApi(
  * @param {string|number} port - Port từ session
  * @param {string} platform - Tên nền tảng (facebook, youtube, tiktok, instagram, x)
  * @param {number} timeoutMs - Thời gian chờ tối đa (mặc định: 65000ms)
- * @returns {Promise<{ ok: boolean, valid?: boolean, message?: string, error?: string }>}
+ * @returns {Promise<ApiResponse<{ valid: boolean, message: string, platform?: string }>>}
  */
 export async function updateCookiesApi(
   host,
@@ -118,18 +92,12 @@ export async function updateCookiesApi(
   const targetPort = String(port || '').trim();
 
   if (!targetHost || !targetPort) {
-    return {
-      ok: false,
-      error: 'Missing server host or port from session.',
-    };
+    return ApiResponse.error('Missing server host or port from session.', 'MISSING_HOST_PORT');
   }
 
   const targetPlatform = String(platform || '').trim();
   if (!targetPlatform) {
-    return {
-      ok: false,
-      error: 'Platform name is required.',
-    };
+    return ApiResponse.error('Platform name is required.', 'MISSING_PLATFORM');
   }
 
   const url = `http://${targetHost}:${targetPort}${UPDATE_COOKIES_API}`;
@@ -149,37 +117,19 @@ export async function updateCookiesApi(
       signal: controller.signal,
     });
 
-    const data = await response.json().catch(() => null);
-
-    if (!response.ok) {
-      const errMsg = data?.error || `Server responded with HTTP ${response.status}`;
-      return {
-        ok: false,
-        valid: false,
-        message: errMsg,
-        error: errMsg,
-      };
-    }
-
-    return {
-      ok: true,
-      valid: Boolean(data?.valid),
-      message: data?.message || '',
-    };
+    return await ApiResponse.fromFetch(response);
   } catch (err) {
     if (err.name === 'AbortError') {
-      return {
-        ok: false,
-        valid: false,
-        error: `Update for ${targetPlatform} timed out (${Math.round(timeoutMs / 1000)}s).`,
-      };
+      return ApiResponse.error(
+        `Update for ${targetPlatform} timed out (${Math.round(timeoutMs / 1000)}s).`,
+        'TIMEOUT'
+      );
     }
 
-    return {
-      ok: false,
-      valid: false,
-      error: err.message || 'Error sending cookie update request to server.',
-    };
+    return ApiResponse.error(
+      err.message || 'Error sending cookie update request to server.',
+      'NETWORK_ERROR'
+    );
   } finally {
     clearTimeout(timer);
   }
@@ -193,7 +143,7 @@ export async function updateCookiesApi(
  * @param {string} platform - Tên nền tảng (facebook, youtube, tiktok, instagram, x)
  * @param {string} cookies - Chuỗi cookie định dạng Netscape
  * @param {number} timeoutMs - Thời gian chờ tối đa (mặc định: 15000ms)
- * @returns {Promise<{ ok: boolean, success?: boolean, error?: string }>}
+ * @returns {Promise<ApiResponse<{ success: boolean, updatedAt?: string }>>}
  */
 export async function saveCookiesApi(
   host,
@@ -206,18 +156,12 @@ export async function saveCookiesApi(
   const targetPort = String(port || '').trim();
 
   if (!targetHost || !targetPort) {
-    return {
-      ok: false,
-      error: 'Missing server host or port from session.',
-    };
+    return ApiResponse.error('Missing server host or port from session.', 'MISSING_HOST_PORT');
   }
 
   const targetPlatform = String(platform || '').trim();
   if (!targetPlatform) {
-    return {
-      ok: false,
-      error: 'Platform name is required.',
-    };
+    return ApiResponse.error('Platform name is required.', 'MISSING_PLATFORM');
   }
 
   const url = `http://${targetHost}:${targetPort}${SAVE_COOKIES_API}`;
@@ -238,108 +182,19 @@ export async function saveCookiesApi(
       signal: controller.signal,
     });
 
-    const data = await response.json().catch(() => null);
-
-    if (!response.ok) {
-      const errMsg = data?.error || `Server responded with HTTP ${response.status}`;
-      return {
-        ok: false,
-        error: errMsg,
-      };
-    }
-
-    return {
-      ok: true,
-      success: Boolean(data?.success),
-    };
+    return await ApiResponse.fromFetch(response);
   } catch (err) {
     if (err.name === 'AbortError') {
-      return {
-        ok: false,
-        error: `Saving cookies for ${targetPlatform} timed out (${Math.round(timeoutMs / 1000)}s).`,
-      };
+      return ApiResponse.error(
+        `Saving cookies for ${targetPlatform} timed out (${Math.round(timeoutMs / 1000)}s).`,
+        'TIMEOUT'
+      );
     }
 
-    return {
-      ok: false,
-      error: err.message || 'Error sending save cookies request to server.',
-    };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/**
- * Lấy nội dung cookie đã lưu của một nền tảng MXH qua Coordinator (GET /api/v1/cookies/content)
- * @param {string} host - Host từ session
- * @param {string|number} port - Port từ session
- * @param {string} platform - Tên nền tảng (facebook, youtube, tiktok, instagram, x)
- * @param {number} timeoutMs - Thời gian chờ tối đa (mặc định: 5000ms)
- * @returns {Promise<{ ok: boolean, exists?: boolean, cookies?: string, error?: string }>}
- */
-export async function getCookieContentApi(
-  host,
-  port,
-  platform,
-  timeoutMs = DEFAULT_HEALTH_TIMEOUT_MS
-) {
-  const targetHost = String(host || '').trim();
-  const targetPort = String(port || '').trim();
-
-  if (!targetHost || !targetPort) {
-    return {
-      ok: false,
-      error: 'Missing server host or port from session.',
-    };
-  }
-
-  const targetPlatform = String(platform || '').trim();
-  if (!targetPlatform) {
-    return {
-      ok: false,
-      error: 'Platform name is required.',
-    };
-  }
-
-  const url = `http://${targetHost}:${targetPort}${GET_COOKIE_CONTENT_API}?platform=${encodeURIComponent(targetPlatform)}`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-  try {
-    const response = await fetch(url, {
-      method: HTTP_METHOD_GET,
-      headers: {
-        Accept: 'application/json',
-      },
-      signal: controller.signal,
-    });
-
-    const data = await response.json().catch(() => null);
-
-    if (!response.ok) {
-      return {
-        ok: false,
-        error: data?.error || `Server responded with HTTP ${response.status}`,
-      };
-    }
-
-    return {
-      ok: true,
-      exists: Boolean(data?.exists),
-      cookies: data?.cookies || '',
-    };
-  } catch (err) {
-    if (err.name === 'AbortError') {
-      return {
-        ok: false,
-        error: `Timed out fetching cookies (${Math.round(timeoutMs / 1000)}s).`,
-      };
-    }
-
-    return {
-      ok: false,
-      error: err.message || 'Connection error while fetching cookies.',
-    };
+    return ApiResponse.error(
+      err.message || 'Error sending save cookies request to server.',
+      'NETWORK_ERROR'
+    );
   } finally {
     clearTimeout(timer);
   }

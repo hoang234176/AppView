@@ -1,11 +1,21 @@
 import { useState } from 'react';
+import FoldedDocIcon from './FoldedDocIcon';
 import './FolderPreviewIcon.css';
 
 /**
  * Tấm ảnh thumbnail thông minh tự nhận biết ảnh ngang (landscape) hay ảnh dọc (portrait)
+ * Tự động chuyển đổi sang FoldedDocIcon khi không thể tải được hình ảnh
  */
 function SheetPhoto({ src, slotType = 'single', alt = '' }) {
+  const [prevSrc, setPrevSrc] = useState(src);
   const [orientation, setOrientation] = useState('portrait');
+  const [hasError, setHasError] = useState(false);
+
+  if (src !== prevSrc) {
+    setPrevSrc(src);
+    setHasError(false);
+    setOrientation('portrait');
+  }
 
   const handleImageLoad = (e) => {
     const { naturalWidth, naturalHeight } = e.target;
@@ -16,6 +26,20 @@ function SheetPhoto({ src, slotType = 'single', alt = '' }) {
     }
   };
 
+  const handleImageError = () => {
+    setHasError(true);
+  };
+
+  if (hasError) {
+    return (
+      <div
+        className={`folder-preview-icon__sheet folder-preview-icon__sheet--${slotType} folder-preview-icon__sheet--portrait folder-preview-icon__sheet--fallback`}
+      >
+        <FoldedDocIcon type="image" className="folder-preview-icon__fallback-doc" />
+      </div>
+    );
+  }
+
   return (
     <div
       className={`folder-preview-icon__sheet folder-preview-icon__sheet--${slotType} folder-preview-icon__sheet--${orientation}`}
@@ -25,6 +49,7 @@ function SheetPhoto({ src, slotType = 'single', alt = '' }) {
         alt={alt}
         loading="lazy"
         onLoad={handleImageLoad}
+        onError={handleImageError}
         className="folder-preview-icon__img"
       />
     </div>

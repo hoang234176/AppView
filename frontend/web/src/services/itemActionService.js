@@ -47,6 +47,7 @@ export function resolveDeleteItemConfig(type) {
  */
 export async function executeDeleteRequest({ host, port, targetInfo }) {
   try {
+    let res;
     if (targetInfo.isBatch) {
       const payload = {
         drive: targetInfo.drive,
@@ -55,14 +56,30 @@ export async function executeDeleteRequest({ host, port, targetInfo }) {
           type: it.type,
         })),
       };
-      return await deleteBatchApi(host, port, payload);
+      res = await deleteBatchApi(host, port, payload);
+    } else {
+      const { deleteFn } = resolveDeleteItemConfig(targetInfo.type);
+      res = await deleteFn(host, port, {
+        drive: targetInfo.drive,
+        path: targetInfo.path,
+      });
     }
 
-    const { deleteFn } = resolveDeleteItemConfig(targetInfo.type);
-    return await deleteFn(host, port, {
-      drive: targetInfo.drive,
-      path: targetInfo.path,
-    });
+    const isSuccess = Boolean(res?.isSuccess || res?.ok);
+    const data = res?.data || res || {};
+
+    if (isSuccess) {
+      return {
+        ok: true,
+        data: data?.data || data,
+        message: res?.message || 'Deleted successfully',
+      };
+    }
+
+    return {
+      ok: false,
+      error: res?.message || res?.error || 'Error executing delete request.',
+    };
   } catch (err) {
     return {
       ok: false,
@@ -83,14 +100,44 @@ export async function executeDeleteRequest({ host, port, targetInfo }) {
  */
 export async function executeSingleItemOperation(host, port, { isCut, itemType, payload }) {
   try {
+    let res;
     if (isCut) {
-      if (itemType === 'picture') return await movePictureApi(host, port, payload);
-      if (itemType === 'video') return await moveVideoApi(host, port, payload);
-      return await moveFolderApi(host, port, payload);
+      if (itemType === 'picture') res = await movePictureApi(host, port, payload);
+      else if (itemType === 'video') res = await moveVideoApi(host, port, payload);
+      else res = await moveFolderApi(host, port, payload);
+    } else {
+      if (itemType === 'picture') res = await copyPictureApi(host, port, payload);
+      else if (itemType === 'video') res = await copyVideoApi(host, port, payload);
+      else res = await copyFolderApi(host, port, payload);
     }
-    if (itemType === 'picture') return await copyPictureApi(host, port, payload);
-    if (itemType === 'video') return await copyVideoApi(host, port, payload);
-    return await copyFolderApi(host, port, payload);
+
+    const isSuccess = Boolean(res?.isSuccess || res?.ok);
+    const data = res?.data || res || {};
+
+    if (isSuccess) {
+      return {
+        ok: true,
+        data: data?.data || data,
+        message: res?.message || 'Operation completed successfully',
+      };
+    }
+
+    // Check conflict (HTTP 409 or ITEM_CONFLICT)
+    const isConflict = res?.code === 'ITEM_CONFLICT' || res?.status === 'conflict' || res?.isConflict;
+    if (isConflict) {
+      return {
+        ok: false,
+        isConflict: true,
+        conflictItem: data?.conflict_item || data?.ConflictItem || payload.name,
+        conflictData: data,
+        error: res?.message || 'Item already exists in destination.',
+      };
+    }
+
+    return {
+      ok: false,
+      error: res?.message || res?.error || 'Error executing item operation.',
+    };
   } catch (err) {
     return {
       ok: false,
@@ -111,10 +158,36 @@ export async function executeSingleItemOperation(host, port, { isCut, itemType, 
  */
 export async function executeBatchItemOperation(host, port, { isCut, batchPayload }) {
   try {
-    if (isCut) {
-      return await moveBatchApi(host, port, batchPayload);
+    const res = isCut
+      ? await moveBatchApi(host, port, batchPayload)
+      : await copyBatchApi(host, port, batchPayload);
+
+    const isSuccess = Boolean(res?.isSuccess || res?.ok);
+    const data = res?.data || res || {};
+
+    if (isSuccess) {
+      return {
+        ok: true,
+        data: data?.data || data,
+        message: res?.message || 'Batch operation completed successfully',
+      };
     }
-    return await copyBatchApi(host, port, batchPayload);
+
+    const isConflict = res?.code === 'ITEM_CONFLICT' || res?.status === 'conflict' || res?.isConflict;
+    if (isConflict) {
+      return {
+        ok: false,
+        isConflict: true,
+        conflictItem: data?.conflict_item || data?.ConflictItem,
+        conflictData: data,
+        error: res?.message || 'An item already exists in destination.',
+      };
+    }
+
+    return {
+      ok: false,
+      error: res?.message || res?.error || 'Error communicating with server.',
+    };
   } catch (err) {
     return {
       ok: false,

@@ -95,3 +95,23 @@ func TestStorageDrivesParsing(t *testing.T) {
 		t.Fatalf("unexpected drive 2: %+v", STORAGE_DRIVES[2])
 	}
 }
+
+func TestStorageDrivesWindowsPathParsing(t *testing.T) {
+	oldDrives := STORAGE_DRIVES
+	defer func() { STORAGE_DRIVES = oldDrives }()
+
+	t.Setenv("STORAGE_DRIVES", `HDD:D:\Media,SSD=E:\FastCache,F:\Extra`)
+	InitDefaultRootPath()
+	if len(STORAGE_DRIVES) != 3 {
+		t.Fatalf("expected 3 drives, got %d", len(STORAGE_DRIVES))
+	}
+	if STORAGE_DRIVES[0].ID != "HDD" || STORAGE_DRIVES[0].Path != filepath.Clean(`D:\Media`) {
+		t.Fatalf("unexpected drive 0: %+v", STORAGE_DRIVES[0])
+	}
+	if STORAGE_DRIVES[1].ID != "SSD" || STORAGE_DRIVES[1].Path != filepath.Clean(`E:\FastCache`) {
+		t.Fatalf("unexpected drive 1: %+v", STORAGE_DRIVES[1])
+	}
+	if STORAGE_DRIVES[2].ID != "F" || STORAGE_DRIVES[2].Path != filepath.Clean(`F:\Extra`) {
+		t.Fatalf("unexpected drive 2: %+v", STORAGE_DRIVES[2])
+	}
+}

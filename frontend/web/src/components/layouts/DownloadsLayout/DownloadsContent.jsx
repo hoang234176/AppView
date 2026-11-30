@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import EmptyState from '../../common/EmptyState/EmptyState';
 import DownloadIcon from '../../../assets/icons/DownloadIcon';
 import DownloadItemRow from './DownloadItemRow';
 import './DownloadsContent.css';
@@ -76,13 +77,7 @@ function groupItemsByDate(items) {
 /**
  * Khối ngắt dòng tĩnh theo mốc ngày kèm thanh divider (không dùng nút thu gọn/mở rộng)
  */
-function DateGroupSection({
-  group,
-  onPauseResume,
-  onCancel,
-  onRetry,
-  onRemove,
-}) {
+function DateGroupSection({ group }) {
   const { label, items } = group;
 
   return (
@@ -96,10 +91,6 @@ function DateGroupSection({
           <DownloadItemRow
             key={item.id}
             item={item}
-            onPauseResume={onPauseResume}
-            onCancel={onCancel}
-            onRetry={onRetry}
-            onRemove={onRemove}
           />
         ))}
       </div>
@@ -110,13 +101,7 @@ function DateGroupSection({
 /**
  * DownloadsContent - Khung danh sách tải xếp chung, ngắt dòng theo thời gian
  */
-function DownloadsContent({
-  items,
-  onPauseResume,
-  onCancel,
-  onRetry,
-  onRemove,
-}) {
+function DownloadsContent({ items }) {
   // Gom nhóm tệp theo ngày tháng tự động
   const dateGroups = useMemo(() => groupItemsByDate(items), [items]);
 
@@ -124,25 +109,17 @@ function DownloadsContent({
     <main className="downloads-content">
       <div className="downloads-content__inner">
         {dateGroups.length === 0 ? (
-          <div className="downloads-empty-state">
-            <div className="downloads-empty-state__icon-box">
-              <DownloadIcon className="downloads-empty-state__icon" />
-            </div>
-            <h2 className="downloads-empty-state__title">No Downloads Found</h2>
-            <p className="downloads-empty-state__desc">
-              No files match your current filter. Downloaded files and active tasks will appear here.
-            </p>
-          </div>
+          <EmptyState
+            Icon={DownloadIcon}
+            title="No Downloads Found"
+            description="No files match your current filter. Downloaded files and active tasks will appear here."
+          />
         ) : (
           <div className="downloads-date-groups-wrapper">
             {dateGroups.map((group) => (
               <DateGroupSection
                 key={group.key}
                 group={group}
-                onPauseResume={onPauseResume}
-                onCancel={onCancel}
-                onRetry={onRetry}
-                onRemove={onRemove}
               />
             ))}
           </div>

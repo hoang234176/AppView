@@ -139,6 +139,8 @@ class DownloadWorkerHandler:
             result["items"] = resolved.items
         if getattr(resolved, "archive_type", None):
             result["archiveType"] = resolved.archive_type
+        if getattr(resolved, "size_bytes", None) is not None:
+            result["sizeBytes"] = resolved.size_bytes
         return result
 
     @staticmethod

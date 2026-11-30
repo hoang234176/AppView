@@ -39,12 +39,22 @@ func init() {
 	}
 }
 
-func getLogFilePath(dateStr string) string {
+func resolveStateDir() string {
+	if configured := strings.TrimSpace(os.Getenv("STORAGE_STATE_DIR")); configured != "" {
+		return filepath.Clean(configured)
+	}
+	if configured := strings.TrimSpace(os.Getenv("APPVIEW_STATE_DIR")); configured != "" {
+		return filepath.Clean(configured)
+	}
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
-		home = "/tmp"
+		return filepath.Join(os.TempDir(), ".tmp-appview")
 	}
-	return filepath.Join(home, ".tmp-appview", "log", "storage", dateStr+".log")
+	return filepath.Join(home, ".tmp-appview")
+}
+
+func getLogFilePath(dateStr string) string {
+	return filepath.Join(resolveStateDir(), "log", "storage", dateStr+".log")
 }
 
 func writeToLogFile(plainLine string) {

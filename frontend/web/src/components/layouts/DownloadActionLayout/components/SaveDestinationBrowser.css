@@ -1,0 +1,199 @@
+/* Save Destination Section - macOS Miller Columns - Cô lập Scope theo Quy tắc 1 */
+.save-destination-browser {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.save-destination-browser__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.save-destination-browser__label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+:is(.dark, :root.dark) .save-destination-browser__label {
+  color: #cbd5e1;
+}
+
+/* Khung hiển thị các cột duyệt thư mục chuẩn macOS */
+.save-destination-browser__columns-container {
+  display: flex;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background-color: #ffffff;
+  flex: 1;
+  min-height: 180px;
+  overflow: hidden;
+  position: relative;
+}
+
+:is(.dark, :root.dark) .save-destination-browser__columns-container {
+  background-color: #1a1a1c;
+  border-color: #2e2e32;
+}
+
+/* Cột Ổ Đĩa Ghim Cố Định Bên Trái (HDD & SSD) */
+.save-destination-browser__drive-column {
+  width: 130px;
+  min-width: 130px;
+  max-width: 130px;
+  flex-shrink: 0;
+  border-right: 1px solid #e2e8f0;
+  background-color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  z-index: 2;
+}
+
+:is(.dark, :root.dark) .save-destination-browser__drive-column {
+  background-color: #222226;
+  border-right-color: #2e2e32;
+}
+
+/* Vùng các cột thư mục cuộn ngang bên phải */
+.save-destination-browser__folders-scroll-area {
+  flex: 1;
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  position: relative;
+  scroll-behavior: smooth;
+}
+
+/* Từng cột thư mục con */
+.save-destination-browser__folder-column {
+  flex: 0 0 210px;
+  width: 210px;
+  min-width: 210px;
+  max-width: 210px;
+  border-right: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background-color: #ffffff;
+}
+
+:is(.dark, :root.dark) .save-destination-browser__folder-column {
+  background-color: #1a1a1c;
+  border-right-color: #2e2e32;
+}
+
+/* Trạng thái rỗng & Đang tải của cột */
+.save-destination-browser__empty-columns {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: #94a3b8;
+  font-size: 0.8125rem;
+  user-select: none;
+}
+
+:is(.dark, :root.dark) .save-destination-browser__empty-columns {
+  color: #64748b;
+}
+
+.save-destination-browser__col-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-height: 120px;
+}
+
+.save-destination-browser__col-list {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  gap: 2px;
+}
+
+/* Từng hàng mục trong cột */
+.save-destination-browser__col-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: none;
+  border: none;
+  color: #0f172a;
+  font-size: 0.8125rem;
+  cursor: default;
+  outline: none;
+  text-align: left;
+  user-select: none;
+  transition: background-color 0.12s ease;
+  animation: saveDestColItemEnter 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes saveDestColItemEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+:is(.dark, :root.dark) .save-destination-browser__col-item {
+  color: #e4e4e7;
+}
+
+.save-destination-browser__col-item:hover:not(.save-destination-browser__col-item--active) {
+  background-color: #e2e8f0;
+}
+
+:is(.dark, :root.dark) .save-destination-browser__col-item:hover:not(.save-destination-browser__col-item--active) {
+  background-color: #2e2e32;
+}
+
+/* Mục đang được chọn (Active) - phong cách macOS Blue */
+.save-destination-browser__col-item--active {
+  background-color: #007aff !important;
+  color: #ffffff !important;
+}
+
+.save-destination-browser__col-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  color: #64748b;
+}
+
+.save-destination-browser__col-item--active .save-destination-browser__col-icon {
+  color: #ffffff;
+}
+
+.save-destination-browser__col-text {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+
+.save-destination-browser__col-arrow {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  color: #94a3b8;
+}
+
+.save-destination-browser__col-item--active .save-destination-browser__col-arrow {
+  color: #ffffff;
+}

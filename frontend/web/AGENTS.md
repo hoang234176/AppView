@@ -155,15 +155,48 @@
 - **Ranh giới phân định 4 tầng kiến trúc (Clear 4-Tier Separation of Concerns)**:
   - **Tầng API (`src/api/`)**: Đóng vai trò cổng giao tiếp mạng thuần túy (Network I/O). Chỉ gửi request (Fetch) và nhận raw data về. Không chứa logic nghiệp vụ, không biến đổi dữ liệu hay lọc dữ liệu.
   - **Tầng Service (`src/services/`)**: Đóng vai trò bộ não nghiệp vụ (Business Service Layer). Nhận raw data từ `api/`, thực hiện validate, chuẩn hóa cấu trúc dữ liệu (data transformation), tính toán thuật toán, phân loại xung đột (conflict checking), và quản lý WebSocket Singleton (`eventsService.js`).
-  - **Tầng Hook (`src/hooks/`)**: Đóng vai trò cầu nối với giao diện (UI State & Lifecycle Layer). Gọi `services/`, lưu dữ liệu đã xử lý vào React State (`useState`), quản lý cờ trạng thái loading/error, và đăng ký/hủy lắng nghe sự kiện từ Service.
+  - **Tầng Hook (`src/hooks/`)**: Đóng vai trò cầu nối với giao diện (UI State & Lifecycle Layer). Gọi `services/` hoặc `contexts/`, lưu dữ liệu đã xử lý vào React State (`useState`), quản lý cờ trạng thái loading/error, và đăng ký/hủy lắng nghe sự kiện từ Service.
   - **Tầng Presentation (`src/components/` - JSX)**: Đóng vai trò hiển thị thuần túy. Chỉ gọi hooks để nhận state và handlers để render giao diện, không chứa bất kỳ logic tính toán nghiệp vụ hay gọi API trực tiếp.
+- **Tuyệt đối cấm Hook nhận / gọi trực tiếp Tầng API (`src/api/`) (No Direct API Invariant in Hooks)**:
+  - Mọi Custom Hook (`src/hooks/`) bắt buộc chỉ được giao tiếp thông qua Tầng Service (`src/services/`) hoặc Tầng Context (`src/contexts/`), tuyệt đối không được `import` hoặc gọi trực tiếp các hàm từ `src/api/` (như `createFolderApi`, `confirmDownloadV2Api`, `fetchImageBlobApi`, v.v.).
+  - Tầng Hook chỉ tập trung vào React State, Lifecycle và Event Handlers. Mọi thao tác I/O mạng phải được bao bọc an toàn và chuẩn hóa dữ liệu qua Tầng Service trước khi đưa vào Hook.
 - **Chuẩn hóa hợp đồng dữ liệu trả về (Standardized Result Contract)**:
   - Mọi hàm bất đồng bộ trong `src/services/` bắt buộc tuân thủ cấu trúc `try...catch...finally` (Quy tắc 8).
   - Luôn trả về kết quả chuẩn hóa dạng object: `{ ok: boolean, data?: any, error?: string }` (100% Tiếng Anh chuẩn theo Quy tắc 14), tuyệt đối không để lọt lỗi unhandled rejection làm crash ứng dụng.
 - **WebSocket Singleton Invariant**:
   - Mọi kết nối thời gian thực tới Coordinator (`/ws/events`) bắt buộc được quản lý duy nhất qua Singleton `eventsService.js`. Nghiêm cấm các Hooks hoặc Component tự mở thêm kết nối `new WebSocket()` riêng lẻ.
 
-## 18. Quy tắc Chuẩn hóa Đường dẫn & Tên tệp Unicode / CJK / Ký tự đặc biệt (Path Sanitization & Unicode-Safe Invariant)
+## 18. Quy tắc Chuẩn hóa Phản hồi API (API Response Envelope Invariant)
+- **Cấu trúc bao gói duy nhất (OOP Response Envelope)**:
+  - Toàn bộ các API JSON từ Backend (Coordinator / Storage) trả về Frontend bắt buộc phải tuân theo cấu trúc bao gói chuẩn duy nhất:
+    ```json
+    {
+      "status": "success" | "error",
+      "message": "Human readable status message in English",
+      "data": { ... } | [ ... ] | null,
+      "code": "ERROR_CODE"
+    }
+    ```
+- **Quy tắc phân loại kiểu dữ liệu `data`**:
+  - **Dạng danh sách (Collection / List)**: `data: [...]` (mảng rỗng `[]` nếu không có phần tử).
+  - **Dạng thực thể / Kết quả thẩm định (Single Item / Verification Result)**: `data: { ... }`.
+  - **Dạng thao tác hành động không sinh dữ liệu mới (Void Action)**: `data: null`.
+- **Phía Backend**: Bắt buộc dùng `WriteSuccess(w, status, msg, data)` và `WriteError(w, status, msg, code...)` (tại `internal/httpapi/response.go` và `v2/response.go`), nghiêm cấm dùng `writeJSON` tự do trả về struct phẳng (flat payload).
+- **Phía Frontend**:
+  - Tầng `src/api/` bắt buộc dùng class `ApiResponse.fromFetch(response)` hoặc `ApiResponse.error()`.
+  - Tầng `src/services/` kiểm tra `res.isSuccess`, bóc tách dữ liệu từ `res.data` đồng nhất, loại bỏ hoàn toàn các đoạn code kiểm tra fallback chắp vá (`json?.data || json`).
+- **Ngoại lệ duy nhất**: Các endpoint truyền tải nhị phân trực tiếp (Binary Streaming) như ảnh (`image/webp`, `image/jpeg`), video (`video/mp4`), hoặc file stream sẽ trả về raw stream/blob, không bọc qua JSON envelope.
+
+## 19. Quy tắc Đồng nhất Đặt tên Biến Backend & Frontend (100% camelCase JSON Naming Invariant)
+- **Chuẩn hóa 100% `camelCase` trên HTTP REST API**:
+  - Toàn bộ thuộc tính JSON gửi đi (Request body) và nhận về (Response body) giữa Frontend và Backend Coordinator bắt buộc phải sử dụng `camelCase` (ví dụ: `downloadUrl`, `fileName`, `currentPath`, `totalFolders`, `totalPictures`, `totalVideos`, `isPaused`, `conflictItem`, `sizeBytes`, `archiveType`).
+  - Tuyệt đối cấm sử dụng `snake_case` (như `download_url`, `total_folders`, `file_name`) trong các public HTTP API trả về cho Frontend Web.
+- **Ranh giới phân lập giữa HTTP Client và Worker RPC**:
+  - Giao thức nội bộ giữa Coordinator và Workers (Python/Go) có thể dùng `snake_case` nội bộ qua WebSocket RPC (`protocol.Message`), nhưng khi Coordinator trả dữ liệu về Frontend qua HTTP REST, Coordinator đóng vai trò là Adapter và **bắt buộc map/chuyển đổi 100% thành `camelCase`** (thông qua struct tags hoặc custom `UnmarshalJSON`).
+- **Phía Frontend**:
+  - Toàn bộ state, props, helper variables và query params ở client phải thống nhất 100% theo `camelCase`, cấm tùy tiện chuyển đổi sang `snake_case`.
+
+## 20. Quy tắc Chuẩn hóa Đường dẫn & Tên tệp Unicode / CJK / Ký tự đặc biệt (Path Sanitization & Unicode-Safe Invariant)
 - **Chuẩn hóa URL tài nguyên Media qua `src/utils/mediaUtils.js` (Sanitized Media URLs)**:
   - Mọi đường dẫn URL tài nguyên (Ảnh gốc, Video gốc, Thumbnail ảnh, Poster video, và mảng `previews` của Thư mục) trước khi truyền vào thẻ HTML/DOM (`<img>`, `<video>`, `fetch()`) bắt buộc phải được bọc qua hàm `sanitizeMediaUrl`.
   - Phải xử lý an toàn các ký tự đặc biệt nguy hiểm (`#`, `?`, khoảng trắng, `%`, `&`, `+`) và ký tự đa byte (tiếng Trung, Nhật, Hàn, Emoji) để trình duyệt không hiểu nhầm dấu `#` là URL fragment gây lỗi mạng `404 Not Found`.

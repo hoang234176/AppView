@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import useLayout from './useLayout';
-import { checkCoordinatorHealth } from '../api/api';
+import { checkServerHealthService } from '../services/serverService';
 
 /**
  * Xác thực định dạng Host và Port máy chủ
@@ -70,7 +70,7 @@ async function probeCoordinatorHealth(targetHost, targetPort, minDelayMs = 0) {
 
   try {
     const [result] = await Promise.all([
-      checkCoordinatorHealth(targetHost, targetPort),
+      checkServerHealthService(targetHost, targetPort),
       minDelayPromise,
     ]);
     return result;

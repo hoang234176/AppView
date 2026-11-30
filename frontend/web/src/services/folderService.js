@@ -2,6 +2,8 @@ import {
   getFolderTreeApi,
   getFolderContentsApi,
   getFolderStatsApi,
+  createFolderApi,
+  renameFolderApi,
 } from '../api/folderApi';
 
 /**
@@ -112,16 +114,37 @@ export async function loadFolderContents(host, port, { drive, path, minDelayMs =
 
     if (res.ok && res.data) {
       const payload = res.data;
+      const currentPathVal = payload.currentPath || payload.current_path || targetPath;
+      const totalFoldersVal = typeof payload.totalFolders === 'number'
+        ? payload.totalFolders
+        : typeof payload.total_folders === 'number'
+        ? payload.total_folders
+        : 0;
+      const totalPicturesVal = typeof payload.totalPictures === 'number'
+        ? payload.totalPictures
+        : typeof payload.total_pictures === 'number'
+        ? payload.total_pictures
+        : 0;
+      const totalVideosVal = typeof payload.totalVideos === 'number'
+        ? payload.totalVideos
+        : typeof payload.total_videos === 'number'
+        ? payload.total_videos
+        : 0;
+
       return {
         ok: true,
         data: {
-          current_path: payload.current_path || targetPath,
+          currentPath: currentPathVal,
+          current_path: currentPathVal, // backward compatibility
           folders: Array.isArray(payload.folders) ? payload.folders : [],
           pictures: Array.isArray(payload.pictures) ? payload.pictures : [],
           videos: Array.isArray(payload.videos) ? payload.videos : [],
-          total_folders: typeof payload.total_folders === 'number' ? payload.total_folders : 0,
-          total_pictures: typeof payload.total_pictures === 'number' ? payload.total_pictures : 0,
-          total_videos: typeof payload.total_videos === 'number' ? payload.total_videos : 0,
+          totalFolders: totalFoldersVal,
+          total_folders: totalFoldersVal,
+          totalPictures: totalPicturesVal,
+          total_pictures: totalPicturesVal,
+          totalVideos: totalVideosVal,
+          total_videos: totalVideosVal,
         },
       };
     }
@@ -182,6 +205,89 @@ export async function loadFolderStats(host, port, { drive, path }) {
   }
 }
 
+/**
+ * Tạo thư mục mới trên ổ đĩa đích qua Coordinator API
+ * @param {string} host
+ * @param {string|number} port
+ * @param {{ drive: string, path: string, name: string }} params
+ * @returns {Promise<{ ok: boolean, data?: object, error?: string }>}
+ */
+export async function createFolderService(host, port, { drive, path, name }) {
+  const targetDrive = normalizeDriveId(drive);
+  const targetPath = sanitizeFolderPath(path);
+  const trimmedName = String(name || '').trim();
+
+  try {
+    const res = await createFolderApi(host, port, {
+      drive: targetDrive,
+      path: targetPath,
+      name: trimmedName,
+    });
+
+    const isSuccess = Boolean(res?.isSuccess || res?.ok);
+    const data = res?.data || res || {};
+
+    if (isSuccess) {
+      return {
+        ok: true,
+        data: data?.data || data,
+      };
+    }
+
+    return {
+      ok: false,
+      error: res?.message || res?.error || 'Unable to create folder.',
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err.message || 'An error occurred while creating folder.',
+    };
+  }
+}
+
+/**
+ * Đổi tên thư mục trên ổ đĩa qua Coordinator API
+ * @param {string} host
+ * @param {string|number} port
+ * @param {{ drive: string, path: string, newName: string }} params
+ * @returns {Promise<{ ok: boolean, data?: object, message?: string, error?: string }>}
+ */
+export async function renameFolderService(host, port, { drive, path, newName }) {
+  const targetDrive = normalizeDriveId(drive);
+  const targetPath = sanitizeFolderPath(path);
+  const trimmedName = String(newName || '').trim();
+
+  try {
+    const res = await renameFolderApi(host, port, {
+      drive: targetDrive,
+      path: targetPath,
+      new_name: trimmedName,
+    });
+
+    const isSuccess = Boolean(res?.isSuccess || res?.ok);
+    const data = res?.data || res || {};
+
+    if (isSuccess) {
+      return {
+        ok: true,
+        data: data?.data || data,
+        message: res?.message || 'Folder renamed successfully',
+      };
+    }
+
+    return {
+      ok: false,
+      error: res?.message || res?.error || 'Unable to rename folder.',
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err.message || 'An error occurred while renaming folder.',
+    };
+  }
+}
+
 export default {
   normalizeDriveId,
   isMatchingDriveEvent,
@@ -190,4 +296,6 @@ export default {
   loadFolderTree,
   loadFolderContents,
   loadFolderStats,
+  createFolderService,
+  renameFolderService,
 };

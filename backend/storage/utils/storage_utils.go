@@ -349,7 +349,11 @@ func GetVideoDimensions(fullPath string, modTime time.Time) (int, int) {
 	}
 
 	// Fallback: parse ffmpeg -i output if ffprobe is absent or fails
-	cmdFF := exec.CommandContext(ctx, "ffmpeg", "-i", fullPath)
+	ffmpegCmd, _ := EnsureTool(ctx, ToolFFmpeg)
+	if ffmpegCmd == "" {
+		ffmpegCmd = "ffmpeg"
+	}
+	cmdFF := exec.CommandContext(ctx, ffmpegCmd, "-i", fullPath)
 	outFF, _ := cmdFF.CombinedOutput()
 	if w, h := parseDimensionsFromFFmpegOutput(string(outFF)); w > 0 && h > 0 {
 		videoMetaMu.Lock()
@@ -435,8 +439,9 @@ func GenerateVideoThumbnail(srcPath string, thumbPath string) error {
 		return nil
 	}
 
-	if _, err := exec.LookPath("ffmpeg"); err != nil {
-		LogError("[THUMBNAIL] Lỗi tạo video thumbnail cho %s: 'ffmpeg' chưa được cài đặt hoặc không có trong PATH. Vui lòng cài đặt ffmpeg.", srcPath)
+	ffmpegCmd, err := EnsureTool(context.Background(), ToolFFmpeg)
+	if err != nil {
+		LogError("[THUMBNAIL] Lỗi tạo video thumbnail cho %s: %v", srcPath, err)
 		return err
 	}
 
@@ -451,7 +456,7 @@ func GenerateVideoThumbnail(srcPath string, thumbPath string) error {
 		defer func() { <-ffmpegSemaphore }()
 
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-		cmd := exec.CommandContext(ctx, "ffmpeg", "-y", "-ss", "00:00:01", "-i", srcPath, "-vframes", "1", "-f", "image2", "-update", "1", "-q:v", "3", "-vf", "scale='min(400,iw)':-1", tmpPath)
+		cmd := exec.CommandContext(ctx, ffmpegCmd, "-y", "-ss", "00:00:01", "-i", srcPath, "-vframes", "1", "-f", "image2", "-update", "1", "-q:v", "3", "-vf", "scale='min(400,iw)':-1", tmpPath)
 		out, err := cmd.CombinedOutput()
 		cancel()
 		lastErr = err
@@ -460,7 +465,7 @@ func GenerateVideoThumbnail(srcPath string, thumbPath string) error {
 		if err != nil || fileEmpty(tmpPath) {
 			_ = os.Remove(tmpPath)
 			ctx0, cancel0 := context.WithTimeout(context.Background(), 8*time.Second)
-			cmd0 := exec.CommandContext(ctx0, "ffmpeg", "-y", "-ss", "00:00:00", "-i", srcPath, "-vframes", "1", "-f", "image2", "-update", "1", "-q:v", "3", "-vf", "scale='min(400,iw)':-1", tmpPath)
+			cmd0 := exec.CommandContext(ctx0, ffmpegCmd, "-y", "-ss", "00:00:00", "-i", srcPath, "-vframes", "1", "-f", "image2", "-update", "1", "-q:v", "3", "-vf", "scale='min(400,iw)':-1", tmpPath)
 			out0, err0 := cmd0.CombinedOutput()
 			cancel0()
 			lastErr = err0

@@ -1,0 +1,273 @@
+/* Kích hoạt cơ chế nội suy kích thước động chuẩn CSS hiện đại (hỗ trợ chuyển đổi mượt mà auto <-> 70vh) */
+:root {
+  interpolate-size: allow-keywords;
+}
+
+/* Backdrop che phủ toàn màn hình - Flat, Zero Blur, z-index 10000 */
+.new-download-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(0, 0, 0, 0.72);
+  padding: 16px;
+  box-sizing: border-box;
+  animation: newDownloadFadeIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Hộp thoại dialog chuẩn phong cách macOS Save Dialog: thích ứng chiều cao linh hoạt theo từng bước */
+.new-download-dialog {
+  width: 60vw;
+  max-width: 800px;
+  min-width: 520px;
+  max-height: calc(100vh - 32px);
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 20px;
+  box-shadow: none;
+  padding: 20px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  animation: newDownloadPopIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  transition: min-height 0.4s cubic-bezier(0.16, 1, 0.3, 1), height 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: height;
+  user-select: none;
+}
+
+/* Bước 1: Ôm vừa khít nội dung 2 nút, không chiếm khoảng trống thừa */
+.new-download-dialog--step-1 {
+  height: auto;
+  min-height: 0;
+}
+
+/* Bước 2: Chuẩn 70vh để duyệt cây thư mục 3 cột thoải mái */
+.new-download-dialog--step-2 {
+  height: 70vh;
+  min-height: 460px;
+}
+
+/* Bước 3: Chiều cao gọn gàng 60vh */
+.new-download-dialog--step-3 {
+  height: 60vh;
+  min-height: 400px;
+}
+
+:is(.dark, :root.dark) .new-download-dialog {
+  background-color: #202022;
+  border-color: #343438;
+}
+
+@media (max-width: 560px) {
+  .new-download-dialog {
+    width: calc(100vw - 32px);
+    min-width: 0;
+    height: auto;
+    max-height: 85vh;
+  }
+}
+
+/* Header */
+.new-download-dialog__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.new-download-dialog__header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.new-download-dialog__icon-box {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background-color: #f1f5f9;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+:is(.dark, :root.dark) .new-download-dialog__icon-box {
+  background-color: #2e2e32;
+  color: #ffffff;
+}
+
+.new-download-dialog__icon {
+  width: 22px;
+  height: 22px;
+}
+
+.new-download-dialog__title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  justify-content: center;
+}
+
+.new-download-dialog__title {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0;
+  line-height: 1.25;
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+.new-download-dialog__title--shifted {
+  transform: translateY(-2px);
+}
+
+:is(.dark, :root.dark) .new-download-dialog__title {
+  color: #ffffff;
+}
+
+.new-download-dialog__subtitle {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #64748b;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  animation: subtitleSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+:is(.dark, :root.dark) .new-download-dialog__subtitle {
+  color: #94a3b8;
+}
+
+@keyframes subtitleSlideUp {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.new-download-dialog__close-btn {
+  background: none;
+  border: none;
+  padding: 4px;
+  margin: 0;
+  color: #94a3b8;
+  cursor: default;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.new-download-dialog__close-btn:hover {
+  color: #0f172a;
+  background-color: #f1f5f9;
+}
+
+:is(.dark, :root.dark) .new-download-dialog__close-btn:hover {
+  color: #ffffff;
+  background-color: #2e2e32;
+}
+
+.new-download-dialog__close-icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* Body & Carousel Track */
+.new-download-dialog__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+
+.new-download-dialog__step-view {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+}
+
+@keyframes stepSlideInForward {
+  from {
+    opacity: 0;
+    transform: translateX(36px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes stepSlideInBackward {
+  from {
+    opacity: 0;
+    transform: translateX(-36px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.new-download-dialog__step-view--forward {
+  animation: stepSlideInForward 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.new-download-dialog__step-view--backward {
+  animation: stepSlideInBackward 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Overlay Loading cho quá trình phân tích kiểm tra link */
+.new-download-modal__loading-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(255, 255, 255, 0.88);
+  border-radius: 12px;
+}
+
+:is(.dark, :root.dark) .new-download-modal__loading-overlay {
+  background-color: rgba(32, 32, 34, 0.88);
+}
+
+/* Animations */
+@keyframes newDownloadFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes newDownloadPopIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}

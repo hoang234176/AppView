@@ -1,0 +1,45 @@
+.step3-media-container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex: 1;
+}
+
+.step3-media-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  padding: 32px 16px;
+  background-color: #f8fafc;
+  text-align: center;
+}
+
+:is(.dark, :root.dark) .step3-media-box {
+  background-color: #1a1a1c;
+  border-color: #2e2e32;
+}
+
+.step3-media-title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+:is(.dark, :root.dark) .step3-media-title {
+  color: #f8fafc;
+}
+
+.step3-media-subtitle {
+  margin: 8px 0 0 0;
+  font-size: 0.8125rem;
+  color: #64748b;
+}
+
+:is(.dark, :root.dark) .step3-media-subtitle {
+  color: #94a3b8;
+}

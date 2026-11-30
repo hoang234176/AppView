@@ -4,6 +4,7 @@ import SidebarLayout from './components/layouts/SidebarLayout/SidebarLayout';
 import MainLayout from './components/layouts/MainLayout/MainLayout';
 import MediaViewerLayout from './components/layouts/MediaViewerLayout/MediaViewerLayout';
 import OverlayLayout from './components/layouts/OverlayLayout/OverlayLayout';
+import DownloadActionLayout from './components/layouts/DownloadActionLayout/DownloadActionLayout';
 
 function App() {
   const { openGetInfo } = useLayout();
@@ -42,6 +43,7 @@ function App() {
       <MainLayout />
       <MediaViewerLayout />
       <OverlayLayout />
+      <DownloadActionLayout />
     </div>
   );
 }

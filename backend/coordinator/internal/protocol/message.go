@@ -322,15 +322,45 @@ type VideoItem struct {
 }
 
 type FolderContentsResult struct {
-	CurrentPath   string         `json:"current_path"`
+	CurrentPath   string         `json:"currentPath"`
 	Folders       []*FolderItem  `json:"folders"`
 	Pictures      []*PictureItem `json:"pictures"`
 	Videos        []*VideoItem   `json:"videos"`
-	TotalFolders  int            `json:"total_folders"`
-	TotalPictures int            `json:"total_pictures"`
-	TotalVideos   int            `json:"total_videos"`
+	TotalFolders  int            `json:"totalFolders"`
+	TotalPictures int            `json:"totalPictures"`
+	TotalVideos   int            `json:"totalVideos"`
 	Page          int            `json:"page"`
 	Limit         int            `json:"limit"`
+}
+
+// UnmarshalJSON supports both camelCase (from HTTP/Coordinator) and snake_case (from Storage Worker RPC).
+func (r *FolderContentsResult) UnmarshalJSON(data []byte) error {
+	type Alias FolderContentsResult
+	aux := struct {
+		*Alias
+		SnakeCurrentPath   string `json:"current_path"`
+		SnakeTotalFolders  int    `json:"total_folders"`
+		SnakeTotalPictures int    `json:"total_pictures"`
+		SnakeTotalVideos   int    `json:"total_videos"`
+	}{
+		Alias: (*Alias)(r),
+	}
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return err
+	}
+	if r.CurrentPath == "" && aux.SnakeCurrentPath != "" {
+		r.CurrentPath = aux.SnakeCurrentPath
+	}
+	if r.TotalFolders == 0 && aux.SnakeTotalFolders != 0 {
+		r.TotalFolders = aux.SnakeTotalFolders
+	}
+	if r.TotalPictures == 0 && aux.SnakeTotalPictures != 0 {
+		r.TotalPictures = aux.SnakeTotalPictures
+	}
+	if r.TotalVideos == 0 && aux.SnakeTotalVideos != 0 {
+		r.TotalVideos = aux.SnakeTotalVideos
+	}
+	return nil
 }
 
 type FolderStatsRequestPayload struct {

@@ -25,10 +25,10 @@ func NewCookieHandler(coordinator *service.Coordinator) *CookieHandler {
 // writeServiceError maps service errors to HTTP 503 (if unavailable) or HTTP 500.
 func (h *CookieHandler) writeServiceError(writer http.ResponseWriter, err error) {
 	if strings.Contains(strings.ToLower(err.Error()), "unavailable") {
-		writeJSON(writer, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
+		WriteError(writer, http.StatusServiceUnavailable, err.Error(), "SERVICE_UNAVAILABLE")
 		return
 	}
-	writeJSON(writer, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+	WriteError(writer, http.StatusInternalServerError, err.Error(), "INTERNAL_SERVER_ERROR")
 }
 
 // parseCookieRequest decodes and validates common cookie request body.
@@ -58,7 +58,7 @@ func (h *CookieHandler) getStoredCookies(ctx context.Context, platform string) (
 	return cookies, true, nil
 }
 
-// logAndRespondVerify logs verification results and sends HTTP 200 response.
+// logAndRespondVerify logs verification results and sends standard HTTP response.
 func (h *CookieHandler) logAndRespondVerify(writer http.ResponseWriter, platform, action string, res protocol.CookieVerifyResult) {
 	level := "INFO"
 	if !res.Valid {
@@ -69,13 +69,13 @@ func (h *CookieHandler) logAndRespondVerify(writer http.ResponseWriter, platform
 		"valid":    res.Valid,
 		"message":  res.Message,
 	})
-	writeJSON(writer, http.StatusOK, res)
+	WriteSuccess(writer, http.StatusOK, res.Message, res)
 }
 
 func (h *CookieHandler) Content(writer http.ResponseWriter, request *http.Request) {
 	platform := strings.TrimSpace(request.URL.Query().Get("platform"))
 	if platform == "" {
-		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "platform query parameter is required"})
+		WriteError(writer, http.StatusBadRequest, "Platform query parameter is required.", "MISSING_PLATFORM")
 		return
 	}
 	ctx, cancel := context.WithTimeout(request.Context(), 10*time.Second)
@@ -86,18 +86,28 @@ func (h *CookieHandler) Content(writer http.ResponseWriter, request *http.Reques
 		h.writeServiceError(writer, err)
 		return
 	}
-	writeJSON(writer, http.StatusOK, res)
+
+	// Security: Do not expose raw cookie payload in GET response. Return presence status only.
+	type cookieStatusPayload struct {
+		Platform string `json:"platform"`
+		Exists   bool   `json:"exists"`
+	}
+
+	WriteSuccess(writer, http.StatusOK, "Cookie status retrieved successfully.", cookieStatusPayload{
+		Platform: res.Platform,
+		Exists:   res.Exists,
+	})
 }
 
 func (h *CookieHandler) Save(writer http.ResponseWriter, request *http.Request) {
 	defer request.Body.Close()
 	body, err := parseCookieRequest(request)
 	if err != nil {
-		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		WriteError(writer, http.StatusBadRequest, err.Error(), "INVALID_REQUEST")
 		return
 	}
 	if body.Cookies == "" {
-		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "cookies cannot be empty"})
+		WriteError(writer, http.StatusBadRequest, "cookies cannot be empty", "EMPTY_COOKIES")
 		return
 	}
 
@@ -115,14 +125,14 @@ func (h *CookieHandler) Save(writer http.ResponseWriter, request *http.Request) 
 		"platform": body.Platform,
 		"success":  res.Success,
 	})
-	writeJSON(writer, http.StatusOK, res)
+	WriteSuccess(writer, http.StatusOK, "Cookies saved successfully.", res)
 }
 
 func (h *CookieHandler) Update(writer http.ResponseWriter, request *http.Request) {
 	defer request.Body.Close()
 	body, err := parseCookieRequest(request)
 	if err != nil {
-		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		WriteError(writer, http.StatusBadRequest, err.Error(), "INVALID_REQUEST")
 		return
 	}
 
@@ -135,7 +145,7 @@ func (h *CookieHandler) Update(writer http.ResponseWriter, request *http.Request
 		return
 	}
 	if !found {
-		writeJSON(writer, http.StatusOK, protocol.CookieVerifyResult{
+		WriteSuccess(writer, http.StatusOK, fmt.Sprintf("No cookies configured for %s.", body.Platform), protocol.CookieVerifyResult{
 			Valid:   false,
 			Message: fmt.Sprintf("No cookies configured for %s.", body.Platform),
 		})
@@ -154,7 +164,7 @@ func (h *CookieHandler) Verify(writer http.ResponseWriter, request *http.Request
 	defer request.Body.Close()
 	body, err := parseCookieRequest(request)
 	if err != nil {
-		writeJSON(writer, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		WriteError(writer, http.StatusBadRequest, err.Error(), "INVALID_REQUEST")
 		return
 	}
 
@@ -169,7 +179,7 @@ func (h *CookieHandler) Verify(writer http.ResponseWriter, request *http.Request
 			return
 		}
 		if !found {
-			writeJSON(writer, http.StatusOK, protocol.CookieVerifyResult{
+			WriteSuccess(writer, http.StatusOK, fmt.Sprintf("No cookies configured for %s.", body.Platform), protocol.CookieVerifyResult{
 				Valid:   false,
 				Message: fmt.Sprintf("No cookies configured for %s.", body.Platform),
 			})

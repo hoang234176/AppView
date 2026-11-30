@@ -24,6 +24,7 @@ import (
 	"backend/metadata"
 	"backend/multidownload"
 	"backend/utils"
+	"backend/v2/downloader"
 )
 
 // LogInfo is kept local to Python-facing tasks; the common logger remains in
@@ -1243,15 +1244,6 @@ func downloadArchive(job *ArchiveJob) error {
 	return nil
 }
 
-func find7z() (string, error) {
-	for _, name := range []string{"7zz", "7z", "/usr/local/bin/7zz", "/opt/homebrew/bin/7zz"} {
-		if path, err := exec.LookPath(name); err == nil {
-			return path, nil
-		}
-	}
-	return "", fmt.Errorf("không tìm thấy 7zz hoặc 7z")
-}
-
 func run7zExtract(ctx context.Context, sevenZip, archivePath, staging, pwd string) error {
 	_ = os.RemoveAll(staging)
 	if err := os.MkdirAll(staging, 0755); err != nil {
@@ -1282,7 +1274,7 @@ func extractArchive(job *ArchiveJob, password string) error {
 	if archivePath == "" {
 		return fmt.Errorf("file archive tạm không còn tồn tại")
 	}
-	sevenZip, err := find7z()
+	sevenZip, _, err := downloader.Verify7zLibrary(ctx)
 	if err != nil {
 		return err
 	}

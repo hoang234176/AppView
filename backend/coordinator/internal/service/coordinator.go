@@ -153,6 +153,66 @@ func (c *Coordinator) CreateDownload(request DownloadRequest) (downloadjob.Job, 
 	return job, nil
 }
 
+// DownloadV2Ticket carries metadata from a validated v2 probe ticket.
+type DownloadV2Ticket struct {
+	Source      string
+	DownloadURL string
+	Filename    string
+	ArchiveType string
+	Items       []any
+}
+
+// ConfirmDownloadV2 dispatches stage-2 download directly to the Storage worker,
+// bypassing the resolve stage since the probe ticket already has direct URLs.
+func (c *Coordinator) ConfirmDownloadV2(ctx context.Context, ticket DownloadV2Ticket, driveID, destination, password string) (downloadjob.Job, error) {
+	driveID = strings.TrimSpace(driveID)
+	destination = strings.TrimSpace(destination)
+	password = strings.TrimSpace(password)
+
+	jobID := newID()
+	created, err := c.downloads.Create(downloadjob.NewJob(jobID, downloadjob.CreateRequest{
+		URL:         ticket.DownloadURL,
+		Filename:    ticket.Filename,
+		Destination: destination,
+		Drive:       driveID,
+		Password:    password,
+	}))
+	if err != nil {
+		return downloadjob.Job{}, err
+	}
+	if err := c.downloads.PrepareDirectStorage(jobID); err != nil {
+		return created, err
+	}
+
+	payloadMap := map[string]any{
+		"url":         ticket.DownloadURL,
+		"filename":    ticket.Filename,
+		"destination": destination,
+		"drive":       driveID,
+		"password":    password,
+		"parentJobId": jobID,
+		"source":      ticket.Source,
+		"archiveType": ticket.ArchiveType,
+	}
+	if len(ticket.Items) > 0 {
+		payloadMap["items"] = ticket.Items
+	}
+	payload := mustJSON(payloadMap)
+
+	storageTask, err := c.createTask(string(protocol.DownloadFile), payload, true, 0, func(child task.Task) error {
+		return c.downloads.AttachStorage(jobID, child.ID)
+	})
+	if err != nil {
+		c.downloads.FailJob(jobID, downloadjob.FailureStorage, &protocol.ErrorPayload{Code: "STORAGE_TASK_CREATE_FAILED", Message: "could not create storage task"})
+		return created, err
+	}
+
+	logging.Event("INFO", fmt.Sprintf("Giao việc tải xuống v2 cho Storage worker (Task: %s)...", storageTask.ID), map[string]any{"jobId": jobID, "storageTaskId": storageTask.ID})
+	job, _ := c.downloads.Get(jobID)
+	c.notifyDownload(job, "created")
+	return job, nil
+}
+
 func (c *Coordinator) GetDownload(id string) (downloadjob.Job, bool) { return c.downloads.Get(id) }
 func (c *Coordinator) ListDownloads() []downloadjob.Job              { return c.downloads.List() }
 func (c *Coordinator) StorageInfo(workerID string, info *protocol.StorageInfo) error {
@@ -207,6 +267,10 @@ func (c *Coordinator) RetryDownload(jobID, password string, extractionOnly bool)
 	operation := "retry"
 	if extractionOnly {
 		operation = "extract"
+		c.downloads.SetExtracting(jobID)
+		if updated, ok := c.downloads.Get(jobID); ok {
+			c.notifyDownload(updated, "state_changed")
+		}
 	}
 	return c.controlDownload(jobID, operation, password)
 }
@@ -368,7 +432,7 @@ func (c *Coordinator) controlDownloadPayload(jobID string, payload map[string]st
 	}
 	logging.Event("INFO", "task created", map[string]any{"taskId": control.ID, "action": control.Action})
 	c.pinnedTasks.Store(control.ID, workerID)
-	if (operation == "cancel" || operation == "delete" || operation == "video_decision" || operation == "video_apply") && registered.Status == worker.Busy {
+	if (operation == "cancel" || operation == "delete" || operation == "extract" || operation == "retry" || operation == "video_decision" || operation == "video_apply") && registered.Status == worker.Busy {
 		// Cancellation is a cooperative control message for the job already
 		// running on this worker; waiting for it to become idle would make
 		// cancel/decision ineffective. It does not start a second archive workflow.
@@ -543,7 +607,7 @@ func (c *Coordinator) notifyDownload(job downloadjob.Job, kind string) {
 	if kind == "progress" {
 		c.downloadEvents.Lock()
 		last := c.downloadEvents.lastProgress[job.ID]
-		if !last.IsZero() && time.Since(last) < 750*time.Millisecond {
+		if !last.IsZero() && time.Since(last) < 1*time.Second {
 			c.downloadEvents.Unlock()
 			return
 		}

@@ -20,6 +20,31 @@ It MUST NOT resolve URLs, download files, process media, access local storage, o
 - `GET /health` — service health
 - `GET /ws/workers` (configurable) — worker WebSocket registration
 
+## API Response Envelope Invariant (User Mandatory Rule)
+
+- All HTTP JSON responses returned by Coordinator to clients (Frontend Web / Mobile) MUST strictly follow the unified OOP envelope structure:
+  ```json
+  {
+    "status": "success" | "error",
+    "message": "Human-readable status in English",
+    "data": { ... } | [ ... ] | null,
+    "code": "ERROR_CODE"
+  }
+  ```
+- Use `WriteSuccess(w, statusCode, message, data)` and `WriteError(w, statusCode, message, code...)` defined in `internal/httpapi/response.go` and `v2/response.go`.
+- NEVER use raw `writeJSON` returning flat objects without the envelope for public client APIs.
+- Data classification:
+  - Collections / Lists: `data: [...]` (empty array `[]` when no items).
+  - Single entities / Verification results: `data: { ... }`.
+  - Void actions without new entities: `data: null`.
+- Exception: Direct binary streams (`/api/v1/download/proxy-image`, thumbnails, video streams) stream raw bytes without JSON wrapping.
+
+## 100% camelCase JSON Naming Invariant (User Mandatory Rule)
+
+- All JSON request and response fields exposed over HTTP REST APIs MUST use `camelCase` (e.g. `downloadUrl`, `fileName`, `currentPath`, `totalFolders`, `totalPictures`, `totalVideos`, `isPaused`, `conflictItem`, `sizeBytes`, `archiveType`).
+- NEVER expose `snake_case` fields in HTTP REST responses to clients.
+- Coordinator acts as the protocol mediator: internal worker RPCs over WebSocket may use `snake_case` framing, but Coordinator MUST map/convert them to 100% `camelCase` before serializing to HTTP clients (using struct tags and custom `UnmarshalJSON`).
+
 ## Worker protocol invariants
 
 - Source of truth: `internal/protocol/message.go` and `docs/PROTOCOL.md`.

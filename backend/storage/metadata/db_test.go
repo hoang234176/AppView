@@ -85,10 +85,23 @@ func TestMetadataDB(t *testing.T) {
 
 func TestGetDBPath(t *testing.T) {
 	t.Setenv("METADATA_DB_PATH", "")
+	t.Setenv("STORAGE_STATE_DIR", "")
+	t.Setenv("APPVIEW_STATE_DIR", "")
 	path := GetDBPath()
 	expectedSub := filepath.Join(".tmp-appview", "metadata", "metadata.db")
 	if !filepath.IsAbs(path) || filepath.Base(path) != "metadata.db" || filepath.Base(filepath.Dir(path)) != "metadata" {
 		t.Fatalf("expected db path in .tmp-appview/metadata/metadata.db, got %q (expected suffix %q)", path, expectedSub)
+	}
+}
+
+func TestGetDBPathUsesStorageStateDir(t *testing.T) {
+	customState := filepath.Join(t.TempDir(), "partition-state")
+	t.Setenv("METADATA_DB_PATH", "")
+	t.Setenv("STORAGE_STATE_DIR", customState)
+	path := GetDBPath()
+	expected := filepath.Join(customState, "metadata", "metadata.db")
+	if path != expected {
+		t.Fatalf("expected %q, got %q", expected, path)
 	}
 }
 

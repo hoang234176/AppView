@@ -1,0 +1,82 @@
+/* Hiển thị dòng đường dẫn lưu tóm tắt gọn gàng - Cô lập Scope BEM theo Quy tắc 1 */
+.save-dest-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+
+:is(.dark, :root.dark) .save-dest-summary {
+  background-color: #1e1e20;
+  border-color: #2e2e32;
+}
+
+.save-dest-summary__label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #475569;
+  flex-shrink: 0;
+}
+
+:is(.dark, :root.dark) .save-dest-summary__label {
+  color: #cbd5e1;
+}
+
+.save-dest-summary__badges {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.save-dest-summary__badges::-webkit-scrollbar {
+  display: none;
+}
+
+.save-dest-summary__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #0f172a;
+  white-space: nowrap;
+}
+
+:is(.dark, :root.dark) .save-dest-summary__item {
+  color: #e4e4e7;
+}
+
+.save-dest-summary__icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: #64748b;
+}
+
+:is(.dark, :root.dark) .save-dest-summary__icon {
+  color: #a1a1aa;
+}
+
+.save-dest-summary__chevron {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  color: #94a3b8;
+}
+
+.save-dest-summary__text {
+  white-space: nowrap;
+}
+
+.save-dest-summary__fallback {
+  font-size: 0.8125rem;
+  color: #94a3b8;
+}

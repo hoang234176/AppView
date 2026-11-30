@@ -146,6 +146,18 @@ func (r *Registry) MergeStorageHistory(workerID string, snapshots []protocol.Sto
 			}
 		}
 		next.State, next.Stage = State(snapshot.State), snapshot.State
+		if snapshot.ErrorCode == "PASSWORD_REQUIRED" || snapshot.ErrorCode == "WRONG_PASSWORD" || snapshot.PasswordRequired {
+			next.State = Warning
+			next.Stage = "extracting"
+			next.Code = snapshot.ErrorCode
+			if next.Code == "" {
+				next.Code = "PASSWORD_REQUIRED"
+			}
+			next.Message = snapshot.Error
+			if next.Message == "" {
+				next.Message = "Archive requires a password."
+			}
+		}
 		next.ArchiveDownloaded, next.ArchiveExtracted, next.PasswordRequired = snapshot.ArchiveDownloaded, snapshot.ArchiveExtracted, snapshot.PasswordRequired
 		next.TotalVideoCount, next.InvalidVideoCount, next.VideoScanState = snapshot.TotalVideoCount, snapshot.InvalidVideoCount, snapshot.VideoScanState
 		next.OptimizationCancelled, next.UnoptimizedVideoCount, next.CancelledFromStage = snapshot.OptimizationCancelled, snapshot.UnoptimizedVideoCount, snapshot.CancelledFromStage
@@ -268,7 +280,7 @@ func (r *Registry) PrepareStorage(resolveTaskID, resolvedURL, resolvedFilename, 
 		return job.Clone(), StorageRequest{}, false, nil
 	}
 	if resolvedURL == "" || resolvedFilename == "" {
-		return Job{}, StorageRequest{}, false, fmt.Errorf("resolver result thiếu downloadUrl hoặc filename")
+		return Job{}, StorageRequest{}, false, fmt.Errorf("resolver result missing downloadUrl or filename")
 	}
 	// Resolver metadata is authoritative for the archive title. A caller's
 	// optional filename is only a temporary display hint before resolution.
@@ -313,6 +325,22 @@ func (r *Registry) PrepareStorage(resolveTaskID, resolvedURL, resolvedFilename, 
 		Items:       items,
 		ArchiveType: at,
 	}, true, nil
+}
+
+// PrepareDirectStorage prepares a pre-resolved/direct download job for storage task attachment.
+func (r *Registry) PrepareDirectStorage(jobID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	job, ok := r.jobs[jobID]
+	if !ok {
+		return fmt.Errorf("download job %s not found", jobID)
+	}
+	if job.State == Failed || job.State == Completed || job.storagePending || job.StorageTaskID != "" {
+		return fmt.Errorf("download job %s cannot be prepared for storage", jobID)
+	}
+	job.State, job.Stage, job.storagePending, job.UpdatedAt = Downloading, string(Downloading), true, time.Now().UTC()
+	r.jobs[jobID] = job
+	return nil
 }
 
 func (r *Registry) AttachStorage(jobID, taskID string) error {
@@ -382,8 +410,16 @@ func (r *Registry) FailChild(taskID string, failure *protocol.ErrorPayload) {
 	// monitor can finish. It is nevertheless a recoverable archive state, not
 	// a terminal parent failure: retain the canonical action required by Web
 	// and Mobile rather than overwriting the preceding storage.history update.
-	if ref.Stage == storageChild && failure != nil && failure.Code == "PASSWORD_REQUIRED" {
-		job.State, job.Stage, job.PasswordRequired, job.Error, job.FailureStage, job.storagePending, job.UpdatedAt = State("password_required"), "password_required", true, cloneError(failure), FailureStorage, false, time.Now().UTC()
+	if ref.Stage == storageChild && failure != nil && (failure.Code == "PASSWORD_REQUIRED" || failure.Code == "WRONG_PASSWORD") {
+		job.State = Warning
+		job.Stage = "extracting"
+		job.Code = failure.Code
+		job.Message = failure.Message
+		job.PasswordRequired = true
+		job.Error = cloneError(failure)
+		job.FailureStage = FailureStorage
+		job.storagePending = false
+		job.UpdatedAt = time.Now().UTC()
 		r.jobs[job.ID] = job
 		return
 	}
@@ -434,6 +470,25 @@ func (r *Registry) UpdateProgress(taskID string, progress json.RawMessage) {
 		job.State, job.Stage = State(storageProgress.State), storageProgress.State
 	}
 	r.jobs[job.ID] = job
+}
+
+// SetExtracting updates job state to extracting when an extraction retry is initiated.
+func (r *Registry) SetExtracting(jobID string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	job, ok := r.jobs[jobID]
+	if !ok {
+		return false
+	}
+	job.State = State("extracting")
+	job.Stage = "extracting"
+	job.Code = ""
+	job.Message = ""
+	job.Error = nil
+	job.PasswordRequired = false
+	job.UpdatedAt = time.Now().UTC()
+	r.jobs[jobID] = job
+	return true
 }
 
 func (r *Registry) ChildTaskIDs() []string {

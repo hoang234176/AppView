@@ -58,7 +58,7 @@ func (h *DownloadHandler) Create(writer http.ResponseWriter, request *http.Reque
 	quality := 0
 	if body.Quality != nil {
 		if *body.Quality <= 0 {
-			writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "Chất lượng tải xuống không hợp lệ."})
+			writeJSON(writer, http.StatusBadRequest, map[string]string{"error": "Invalid download quality."})
 			return
 		}
 		quality = *body.Quality
@@ -100,10 +100,10 @@ func (h *DownloadHandler) List(writer http.ResponseWriter, _ *http.Request) {
 func (h *DownloadHandler) StorageInfo(writer http.ResponseWriter, _ *http.Request) {
 	info, ok := h.coordinator.GetStorageInfo()
 	if !ok {
-		writeJSON(writer, http.StatusServiceUnavailable, map[string]string{"error": "storage information unavailable"})
+		WriteError(writer, http.StatusServiceUnavailable, "Storage information unavailable.", "STORAGE_UNAVAILABLE")
 		return
 	}
-	writeJSON(writer, http.StatusOK, info)
+	WriteSuccess(writer, http.StatusOK, "Storage drives retrieved successfully.", info)
 }
 
 // Retry delegates resumption to the local Storage worker that owns this

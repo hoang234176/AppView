@@ -8,28 +8,18 @@ function DownloadsLayout() {
   const {
     items,
     stats,
-    selectedStatuses,
-    selectedTypes,
-    toggleStatus,
-    toggleType,
-    clearAllFilters,
+    activeFilter,
+    setActiveFilter,
     searchQuery,
     setSearchQuery,
-    handlePauseResume,
-    handleCancel,
-    handleRetry,
-    handleRemove,
   } = useDownloadsView();
 
   return (
     <div className="downloads-layout">
-      {/* 1. Cột Trái: Khối Sidebar bo góc 16px hỗ trợ chọn nhiều mục trực quan */}
+      {/* 1. Cột Trái: Khối Sidebar chọn đơn theo danh mục (chuẩn macOS Finder) */}
       <DownloadsSidebar
-        selectedStatuses={selectedStatuses}
-        selectedTypes={selectedTypes}
-        onToggleStatus={toggleStatus}
-        onToggleType={toggleType}
-        onClearAll={clearAllFilters}
+        activeFilter={activeFilter}
+        onSelectFilter={setActiveFilter}
         stats={stats}
       />
 
@@ -41,10 +31,6 @@ function DownloadsLayout() {
         />
         <DownloadsContent
           items={items}
-          onPauseResume={handlePauseResume}
-          onCancel={handleCancel}
-          onRetry={handleRetry}
-          onRemove={handleRemove}
         />
       </div>
     </div>

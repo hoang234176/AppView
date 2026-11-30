@@ -13,7 +13,7 @@ func (h *DownloadHandler) Preview(writer http.ResponseWriter, request *http.Requ
 		URL string `json:"url"`
 	}
 	if json.NewDecoder(http.MaxBytesReader(writer, request.Body, 8192)).Decode(&body) != nil {
-		writeJSON(writer, http.StatusBadRequest, map[string]any{"error": protocol.ErrorPayload{Code: "INVALID_URL", Message: "Liên kết không hợp lệ."}})
+		writeJSON(writer, http.StatusBadRequest, map[string]any{"error": protocol.ErrorPayload{Code: "INVALID_URL", Message: "Invalid URL."}})
 		return
 	}
 	preview, failure := h.coordinator.PreviewDownload(request.Context(), body.URL)

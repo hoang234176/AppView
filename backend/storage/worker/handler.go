@@ -28,6 +28,7 @@ import (
 	"backend/metadata"
 	"backend/session"
 	"backend/utils"
+	v2downloader "backend/v2/downloader"
 )
 
 // TelegramOperations is the Storage-side business boundary for Telegram downloads.
@@ -446,7 +447,8 @@ func (h *Handler) History() StorageHistoryPayload {
 	igSnapshots := h.instagram.Snapshots()
 	tgSnapshots := h.telegram.Snapshots()
 	xSnapshots := h.x.Snapshots()
-	jobs := make([]StorageJobSnapshot, 0, len(archiveSnapshots)+len(ytSnapshots)+len(ttSnapshots)+len(fbSnapshots)+len(igSnapshots)+len(tgSnapshots)+len(xSnapshots))
+	v2Snapshots := v2downloader.GetRegistry().GetSnapshots()
+	jobs := make([]StorageJobSnapshot, 0, len(archiveSnapshots)+len(ytSnapshots)+len(ttSnapshots)+len(fbSnapshots)+len(igSnapshots)+len(tgSnapshots)+len(xSnapshots)+len(v2Snapshots))
 	for _, snapshot := range archiveSnapshots {
 		if snapshot.ID != "" && snapshot.Filename != "" && snapshot.State != "" {
 			jobs = append(jobs, storageSnapshot(snapshot))
@@ -482,7 +484,39 @@ func (h *Handler) History() StorageHistoryPayload {
 			jobs = append(jobs, xStorageSnapshot(snapshot))
 		}
 	}
+	for _, snapshot := range v2Snapshots {
+		if snapshot.JobID != "" && snapshot.Filename != "" && snapshot.Status != "" {
+			jobs = append(jobs, v2ArchiveStorageSnapshot(snapshot))
+		}
+	}
 	return StorageHistoryPayload{Jobs: jobs}
+}
+
+func v2ArchiveStorageSnapshot(snapshot v2downloader.ArchiveJobSnapshot) StorageJobSnapshot {
+	dl, tot := clampProgress(snapshot.Downloaded, snapshot.Total)
+	state := snapshot.Status
+	canonicalID := snapshot.JobID
+	if snapshot.CanonicalID != "" {
+		canonicalID = snapshot.CanonicalID
+	}
+	return StorageJobSnapshot{
+		ID:                snapshot.JobID,
+		CanonicalID:       canonicalID,
+		Source:            "archive",
+		SourceURL:         safeHistoryURL(snapshot.URL),
+		Filename:          snapshot.Filename,
+		Destination:       snapshot.DriveID,
+		State:             state,
+		DownloadedBytes:   dl,
+		TotalBytes:        tot,
+		SpeedBytes:        snapshot.Speed,
+		ArchiveDownloaded: snapshot.Status == "completed" || snapshot.Status == "extracting" || snapshot.Status == "downloaded",
+		CreatedAt:         snapshot.CreatedAt,
+		UpdatedAt:         snapshot.UpdatedAt,
+		ErrorCode:         snapshot.ErrorCode,
+		PasswordRequired:  snapshot.PasswordRequired,
+		Error:             snapshot.ErrorReason,
+	}
 }
 
 func telegramStorageSnapshot(snapshot telegram.Snapshot) StorageJobSnapshot {
@@ -841,6 +875,31 @@ func (h *Handler) Handle(ctx context.Context, task Message, send SendFunc) {
 		return
 	}
 
+	if request.Source == "mediafire" || request.Source == "archive" {
+		if _, exists := v2downloader.GetRegistry().GetSnapshot(task.TaskID); !exists {
+			utils.LogEvent("INFO", "storage v2 archive start", map[string]any{"taskId": task.TaskID, "filename": request.Filename, "drive": request.Drive})
+			opts := v2downloader.DownloadArchiveOptions{
+				JobID:       task.TaskID,
+				DriveID:     request.Drive,
+				Source:      request.Source,
+				URL:         request.URL,
+				Filename:    request.Filename,
+				Password:    request.Password,
+				Concurrency: 4,
+				Headers:     request.Headers,
+			}
+			if err := v2downloader.GetRegistry().StartJob(opts); err != nil {
+				h.fail(send, task.TaskID, "STORAGE_START_FAILED", "Storage không thể bắt đầu tác vụ tải v2: "+err.Error())
+				return
+			}
+		}
+		if request.ParentJobID != "" {
+			v2downloader.GetRegistry().SetCanonicalID(task.TaskID, request.ParentJobID)
+		}
+		h.monitor(ctx, task.TaskID, send)
+		return
+	}
+
 	// A requeued Coordinator task keeps its original ID. If local Storage has
 	// already started that archive job, only reconnect monitoring; do not start
 	// a second download or cancel the existing one.
@@ -906,6 +965,24 @@ func (h *Handler) handleArchiveControl(ctx context.Context, controlTaskID string
 		h.telegram.Delete(control.ArchiveTaskID)
 		h.x.Delete(control.ArchiveTaskID)
 		h.archive.Delete(control.ArchiveTaskID)
+		v2downloader.GetRegistry().CancelJob(control.ArchiveTaskID)
+		_ = send(Message{Type: TaskCompleted, TaskID: controlTaskID, Result: map[string]string{"operation": control.Operation}})
+		return
+	}
+
+	if _, isV2 := v2downloader.GetRegistry().GetSnapshot(control.ArchiveTaskID); isV2 {
+		if control.Operation == "cancel" {
+			v2downloader.GetRegistry().CancelJob(control.ArchiveTaskID)
+		} else if control.Operation == "extract" {
+			_ = v2downloader.GetRegistry().RetryExtract(control.ArchiveTaskID, control.Password)
+			if snapshot, ok := v2downloader.GetRegistry().GetSnapshot(control.ArchiveTaskID); ok {
+				_ = send(Message{
+					Type:           StorageHistory,
+					StorageHistory: &StorageHistoryPayload{Jobs: []StorageJobSnapshot{v2ArchiveStorageSnapshot(snapshot)}},
+				})
+			}
+			go h.monitorV2Archive(context.Background(), control.ArchiveTaskID, control.ArchiveTaskID, send)
+		}
 		_ = send(Message{Type: TaskCompleted, TaskID: controlTaskID, Result: map[string]string{"operation": control.Operation}})
 		return
 	}
@@ -1439,7 +1516,84 @@ func (h *Handler) monitorTask(ctx context.Context, jobID, taskID string, send Se
 		h.monitorX(ctx, jobID, taskID, send)
 		return
 	}
+	if _, isV2 := v2downloader.GetRegistry().GetSnapshot(jobID); isV2 {
+		h.monitorV2Archive(ctx, jobID, taskID, send)
+		return
+	}
 	h.monitorArchive(ctx, jobID, taskID, send)
+}
+
+func (h *Handler) monitorV2Archive(ctx context.Context, jobID, taskID string, send SendFunc) {
+	for {
+		snapshot, exists := v2downloader.GetRegistry().GetSnapshot(jobID)
+		if !exists {
+			h.fail(send, taskID, "STORAGE_JOB_MISSING", "Storage không còn tác vụ tải được giao.")
+			return
+		}
+
+		if err := send(Message{
+			Type:           StorageHistory,
+			StorageHistory: &StorageHistoryPayload{Jobs: []StorageJobSnapshot{v2ArchiveStorageSnapshot(snapshot)}},
+		}); err != nil {
+			return
+		}
+
+		switch snapshot.Status {
+		case "completed":
+			utils.LogEvent("INFO", "storage v2 archive completed", map[string]any{"taskId": taskID, "jobId": jobID, "filename": snapshot.Filename})
+			_ = send(Message{
+				Type:   TaskCompleted,
+				TaskID: taskID,
+				Result: map[string]any{
+					"path":            snapshot.FilePath,
+					"downloadedBytes": snapshot.Downloaded,
+					"totalBytes":      snapshot.Total,
+					"state":           "completed",
+				},
+			})
+			return
+		case "cancelled":
+			utils.LogEvent("WARN", "storage v2 archive cancelled", map[string]any{"taskId": taskID, "jobId": jobID, "filename": snapshot.Filename})
+			h.fail(send, taskID, "STORAGE_JOB_CANCELLED", "Tác vụ Storage đã bị hủy cục bộ.")
+			return
+		case "failed":
+			utils.LogEvent("ERROR", "storage v2 archive failed", map[string]any{"taskId": taskID, "jobId": jobID, "filename": snapshot.Filename, "error": snapshot.ErrorReason})
+			h.fail(send, taskID, "STORAGE_JOB_FAILED", snapshot.ErrorReason)
+			return
+		case "warning":
+			utils.LogEvent("WARN", "storage v2 archive warning", map[string]any{"taskId": taskID, "jobId": jobID, "filename": snapshot.Filename, "error": snapshot.ErrorReason})
+			code := snapshot.ErrorCode
+			if code == "" {
+				code = "PASSWORD_REQUIRED"
+			}
+			h.fail(send, taskID, code, snapshot.ErrorReason)
+			return
+		default: // "downloading", "downloaded", "extracting"
+			if err := send(Message{
+				Type:   TaskProgress,
+				TaskID: taskID,
+				Progress: map[string]any{
+					"percent":         snapshot.Progress,
+					"downloadedBytes": snapshot.Downloaded,
+					"totalBytes":      snapshot.Total,
+					"speedBytes":      snapshot.Speed,
+					"state":           snapshot.Status,
+				},
+			}); err != nil {
+				return
+			}
+		}
+
+		interval := h.pollInterval
+		if interval <= 0 {
+			interval = 250 * time.Millisecond
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(interval):
+		}
+	}
 }
 
 func (h *Handler) monitorTelegram(ctx context.Context, jobID, taskID string, send SendFunc) {

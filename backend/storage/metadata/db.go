@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"backend/configs"
 	_ "modernc.org/sqlite"
 )
 
@@ -39,6 +40,15 @@ type FolderMeta struct {
 	UpdatedAt     time.Time `json:"updated_at"`
 }
 
+type DownloadJobIndex struct {
+	JobID     string    `json:"job_id"`
+	Drive     string    `json:"drive"`
+	Status    string    `json:"status"`
+	JSONPath  string    `json:"json_path"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
 
 var (
 	db     *sql.DB
@@ -59,27 +69,28 @@ func ResetDBForTest() {
 	dbErr = nil
 }
 
+func resolveMetadataStateDir() string {
+	stateDir, err := configs.AppViewStateDir()
+	if err != nil || strings.TrimSpace(stateDir) == "" {
+		return filepath.Join(os.TempDir(), ".tmp-appview")
+	}
+	return stateDir
+}
+
 // GetDBPath returns the absolute path to the SQLite metadata database
 func GetDBPath() string {
 	if custom := strings.TrimSpace(os.Getenv("METADATA_DB_PATH")); custom != "" {
 		return custom
 	}
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
-		home = "/tmp"
-	}
-	return filepath.Join(home, ".tmp-appview", "metadata", "metadata.db")
+	return filepath.Join(resolveMetadataStateDir(), "metadata", "metadata.db")
 }
 
 // InitDB initializes the SQLite metadata database with WAL mode and high performance pragmas
 func InitDB() error {
 	dbOnce.Do(func() {
-		home, err := os.UserHomeDir()
-		if err != nil || home == "" {
-			home = "/tmp"
-		}
+		stateDir := resolveMetadataStateDir()
 		// Ensure dedicated thumbnail staging directory exists
-		_ = os.MkdirAll(filepath.Join(home, ".tmp-appview", "thumbnail"), 0755)
+		_ = os.MkdirAll(filepath.Join(stateDir, "thumbnail"), 0755)
 
 		dbPath := GetDBPath()
 		if err := os.MkdirAll(filepath.Dir(dbPath), 0755); err != nil {
@@ -87,9 +98,9 @@ func InitDB() error {
 			return
 		}
 
-		// Backward-compatible migration: migrate from ~/.tmp-appview/thumbnail/metadata.db if present
+		// Backward-compatible migration: migrate from <stateDir>/thumbnail/metadata.db if present
 		if os.Getenv("METADATA_DB_PATH") == "" {
-			oldPath := filepath.Join(home, ".tmp-appview", "thumbnail", "metadata.db")
+			oldPath := filepath.Join(stateDir, "thumbnail", "metadata.db")
 			if _, statOld := os.Stat(oldPath); statOld == nil {
 				if _, statNew := os.Stat(dbPath); os.IsNotExist(statNew) {
 					_ = os.Rename(oldPath, dbPath)
@@ -140,6 +151,16 @@ func InitDB() error {
 			PRIMARY KEY (drive, folder)
 		);
 		CREATE INDEX IF NOT EXISTS idx_folder_meta_lookup ON folder_meta(drive, folder);
+
+		CREATE TABLE IF NOT EXISTS download_job_index (
+			job_id TEXT PRIMARY KEY,
+			drive TEXT NOT NULL,
+			status TEXT NOT NULL,
+			json_path TEXT NOT NULL,
+			created_at INTEGER DEFAULT 0,
+			updated_at INTEGER DEFAULT 0
+		);
+		CREATE INDEX IF NOT EXISTS idx_download_job_lookup ON download_job_index(job_id, status);
 		`
 
 		if _, err := conn.Exec(schema); err != nil {
@@ -635,4 +656,105 @@ func GetFolderRecursiveStats(drive, folder string) (*FolderRecursiveStats, error
 	_ = db.QueryRow(folderQuery, folderArgs...).Scan(&stats.TotalFolders)
 
 	return stats, nil
+}
+
+// UpsertDownloadJobIndex inserts or updates a download job index record pointing to its JSON file.
+func UpsertDownloadJobIndex(jobID, drive, status, jsonPath string) error {
+	if err := InitDB(); err != nil {
+		return err
+	}
+	dbMu.RLock()
+	defer dbMu.RUnlock()
+	if db == nil {
+		return fmt.Errorf("database not initialized")
+	}
+
+	cleanJobID := strings.TrimSpace(jobID)
+	if cleanJobID == "" {
+		return fmt.Errorf("job_id cannot be empty")
+	}
+
+	now := time.Now().Unix()
+	query := `INSERT INTO download_job_index (job_id, drive, status, json_path, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT(job_id) DO UPDATE SET
+			status = excluded.status,
+			json_path = excluded.json_path,
+			updated_at = excluded.updated_at`
+
+	_, err := db.Exec(query, cleanJobID, drive, status, jsonPath, now, now)
+	return err
+}
+
+// GetDownloadJobIndex retrieves the index record and json_path for a job_id.
+func GetDownloadJobIndex(jobID string) (*DownloadJobIndex, error) {
+	if err := InitDB(); err != nil {
+		return nil, err
+	}
+	dbMu.RLock()
+	defer dbMu.RUnlock()
+	if db == nil {
+		return nil, fmt.Errorf("database not initialized")
+	}
+
+	cleanJobID := strings.TrimSpace(jobID)
+	query := `SELECT job_id, drive, status, json_path, created_at, updated_at FROM download_job_index WHERE job_id = ?`
+
+	var rec DownloadJobIndex
+	var createdAtUnix, updatedAtUnix int64
+	err := db.QueryRow(query, cleanJobID).Scan(&rec.JobID, &rec.Drive, &rec.Status, &rec.JSONPath, &createdAtUnix, &updatedAtUnix)
+	if err != nil {
+		return nil, err
+	}
+	rec.CreatedAt = time.Unix(createdAtUnix, 0)
+	rec.UpdatedAt = time.Unix(updatedAtUnix, 0)
+	return &rec, nil
+}
+
+// DeleteDownloadJobIndex removes a download job index record from SQLite.
+func DeleteDownloadJobIndex(jobID string) error {
+	if err := InitDB(); err != nil {
+		return err
+	}
+	dbMu.RLock()
+	defer dbMu.RUnlock()
+	if db == nil {
+		return fmt.Errorf("database not initialized")
+	}
+
+	cleanJobID := strings.TrimSpace(jobID)
+	_, err := db.Exec(`DELETE FROM download_job_index WHERE job_id = ?`, cleanJobID)
+	return err
+}
+
+// ListDownloadJobIndexes retrieves all download job index records ordered by created_at DESC.
+func ListDownloadJobIndexes() ([]*DownloadJobIndex, error) {
+	if err := InitDB(); err != nil {
+		return nil, err
+	}
+	dbMu.RLock()
+	defer dbMu.RUnlock()
+	if db == nil {
+		return nil, fmt.Errorf("database not initialized")
+	}
+
+	query := `SELECT job_id, drive, status, json_path, created_at, updated_at FROM download_job_index ORDER BY created_at DESC`
+	rows, err := db.Query(query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var list []*DownloadJobIndex
+	for rows.Next() {
+		var rec DownloadJobIndex
+		var createdAtUnix, updatedAtUnix int64
+		if err := rows.Scan(&rec.JobID, &rec.Drive, &rec.Status, &rec.JSONPath, &createdAtUnix, &updatedAtUnix); err != nil {
+			continue
+		}
+		rec.CreatedAt = time.Unix(createdAtUnix, 0)
+		rec.UpdatedAt = time.Unix(updatedAtUnix, 0)
+		list = append(list, &rec)
+	}
+	return list, nil
 }

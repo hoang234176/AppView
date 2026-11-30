@@ -1,0 +1,82 @@
+/* Breadcrumb Path Bar kiểu macOS - Cô lập Scope theo Quy tắc 1 */
+.destination-breadcrumb-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background-color: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 3px 8px;
+  max-width: 72%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  box-sizing: border-box;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:is(.dark, :root.dark) .destination-breadcrumb-bar {
+  background-color: #222226;
+  border-color: #2e2e32;
+}
+
+.destination-breadcrumb-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.destination-breadcrumb-chevron {
+  width: 10px;
+  height: 10px;
+  color: #94a3b8;
+  flex-shrink: 0;
+  transition: color 0.15s ease;
+}
+
+:is(.dark, :root.dark) .destination-breadcrumb-chevron {
+  color: #71717a;
+}
+
+.destination-breadcrumb-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #64748b;
+  white-space: nowrap;
+  transition: color 0.2s ease, font-weight 0.2s ease;
+}
+
+:is(.dark, :root.dark) .destination-breadcrumb-item {
+  color: #a1a1aa;
+}
+
+.destination-breadcrumb-icon {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  color: currentColor;
+}
+
+.destination-breadcrumb-text {
+  white-space: nowrap;
+}
+
+/* Thư mục đích cuối cùng: In đậm và màu xanh nổi bật */
+.destination-breadcrumb-item--target {
+  color: #007aff;
+  font-weight: 600;
+}
+
+:is(.dark, :root.dark) .destination-breadcrumb-item--target {
+  color: #3895ff;
+}
+
+.destination-breadcrumb-fallback {
+  font-size: 0.75rem;
+  color: #94a3b8;
+}
+
+:is(.dark, :root.dark) .destination-breadcrumb-fallback {
+  color: #71717a;
+}

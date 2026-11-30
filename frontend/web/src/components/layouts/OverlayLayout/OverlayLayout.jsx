@@ -5,6 +5,7 @@ import RenameModal from './RenameModal/RenameModal';
 import GetInfoModal from './GetInfoModal/GetInfoModal';
 import DeleteFolderModal from './DeleteFolderModal/DeleteFolderModal';
 import ConflictModal from './ConflictModal/ConflictModal';
+import NewDownloadModal from '../DownloadActionLayout/NewDownloadModal';
 import FolderContextMenu from '../../common/FolderContextMenu/FolderContextMenu';
 import InitialLoadingOverlay from '../../common/InitialLoadingOverlay/InitialLoadingOverlay';
 
@@ -21,6 +22,7 @@ function OverlayLayout() {
       <GetInfoModal />
       <DeleteFolderModal />
       <ConflictModal />
+      <NewDownloadModal />
       <FolderContextMenu />
       <InitialLoadingOverlay />
       <NotificationLayout />

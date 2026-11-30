@@ -10,6 +10,9 @@ import { openMediaViewer, inferMediaType } from '../../../../../hooks/useMediaVi
 import Loading from '../../../../common/Loading/Loading';
 import MediaCard from '../../../../common/MediaCard/MediaCard';
 import SelectionBox from '../../../../common/SelectionBox/SelectionBox';
+import EmptyState from '../../../../common/EmptyState/EmptyState';
+import FolderIcon from '../../../../../assets/icons/FolderIcon';
+import SearchIcon from '../../../../../assets/icons/SearchIcon';
 import TreeChevronIcon from '../../../../../assets/icons/TreeChevronIcon';
 import { isSelectAllShortcut, isCopyShortcut, isPasteShortcut, isCutShortcut, shouldBypassShortcut, selectAllItems, copySingleItem, copyMultipleItems, cutSingleItem, cutMultipleItems, pasteSingleItem, resolveItemClickSelection } from '../../../../../utils/shortcuts/selectionShortcuts';
 import { pasteMultipleFolders } from '../../../../../utils/shortcuts/folderShortcuts';
@@ -520,13 +523,17 @@ function ContentsView() {
           <p>{error}</p>
         </div>
       ) : allItems.length === 0 ? (
-        <div className="contents-empty">
-          <p>Folder is empty</p>
-        </div>
+        <EmptyState
+          Icon={FolderIcon}
+          title="Folder is empty"
+          description="This folder contains no subfolders, pictures, or videos."
+        />
       ) : displayItems.length === 0 ? (
-        <div className="contents-empty">
-          <p>No matching items found for &quot;{searchQuery}&quot;</p>
-        </div>
+        <EmptyState
+          Icon={SearchIcon}
+          title="No Results Found"
+          description={`No items match your search for "${searchQuery}".`}
+        />
       ) : (
         <div className="contents-container">
           {sortBy === 'kind' && kindGroups ? (

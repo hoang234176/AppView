@@ -35,6 +35,55 @@ def extract_archive_basename(name: str) -> str:
     return cleaned.strip() or name
 
 
+def parse_size_to_bytes(size_str: str) -> Optional[int]:
+    """Chuyển đổi chuỗi kích thước như '1.88GB', '250 MB' thành bytes nguyên bản."""
+    if not size_str:
+        return None
+    m = re.search(r"([\d\.]+)\s*([KMGT]?B)", size_str, re.IGNORECASE)
+    if not m:
+        return None
+    try:
+        val = float(m.group(1))
+        unit = m.group(2).upper()
+        units = {"B": 1, "KB": 1024, "MB": 1024**2, "GB": 1024**3, "TB": 1024**4}
+        return int(val * units.get(unit, 1))
+    except (ValueError, TypeError):
+        return None
+
+
+def extract_mediafire_size_from_soup(soup: BeautifulSoup, download_btn: Any) -> Optional[int]:
+    """Tìm dung lượng tệp từ text nút tải hoặc khối details trong trang MediaFire."""
+    if download_btn:
+        btn_text = download_btn.text.strip() if hasattr(download_btn, "text") else ""
+        size = parse_size_to_bytes(btn_text)
+        if size and size > 0:
+            return size
+
+    # Thử tìm qua các item chi tiết (details list)
+    for detail_elem in soup.select(".details li, ul.details li"):
+        txt = detail_elem.text.strip()
+        if "file size" in txt.lower() or "size:" in txt.lower():
+            size = parse_size_to_bytes(txt)
+            if size and size > 0:
+                return size
+
+    return None
+
+
+async def probe_direct_url_size(download_url: str, client: httpx.AsyncClient) -> Optional[int]:
+    """Gửi HEAD request để lấy Content-Length chính xác từ direct link nếu có."""
+    try:
+        head_resp = await client.head(download_url, timeout=5.0)
+        content_len = head_resp.headers.get("content-length")
+        if content_len and content_len.isdigit():
+            val = int(content_len)
+            if val > 0:
+                return val
+    except Exception as e:
+        log_warning("DOWNLOAD SERVICE", f"Không thể lấy Content-Length qua HEAD request: {e}")
+    return None
+
+
 async def resolve_single_archive(url: str, client: httpx.AsyncClient) -> ResolvedDownload:
     """Giải mã liên kết file MediaFire đơn lẻ."""
     resp = await client.get(url)
@@ -65,7 +114,12 @@ async def resolve_single_archive(url: str, client: httpx.AsyncClient) -> Resolve
     filename = urllib.parse.unquote_plus(filename).strip() or "file.archive"
     ext = filename.split(".")[-1].lower() if "." in filename else "rar"
 
-    log_info("DOWNLOAD SERVICE", f"Tìm thấy tệp MediaFire chính xác: '{filename}' -> Direct URL: {download_url}")
+    # Trích xuất dung lượng file: HTML -> fallback qua HEAD request
+    size_bytes = extract_mediafire_size_from_soup(soup, download_btn)
+    if not size_bytes:
+        size_bytes = await probe_direct_url_size(download_url, client)
+
+    log_info("DOWNLOAD SERVICE", f"Tìm thấy tệp MediaFire chính xác: '{filename}' ({size_bytes or 0} bytes) -> Direct URL: {download_url}")
     return ResolvedDownload(
         original_url=url,
         download_url=download_url,
@@ -73,6 +127,7 @@ async def resolve_single_archive(url: str, client: httpx.AsyncClient) -> Resolve
         extension=ext,
         source="archive",
         archive_type="single",
+        size_bytes=size_bytes,
     )
 
 

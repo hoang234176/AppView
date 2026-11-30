@@ -59,6 +59,7 @@ export function LayoutProvider({ children }) {
   const [getInfoTarget, setGetInfoTarget] = useState(null);
   const [isDeleteFolderOpen, setIsDeleteFolderOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [isNewDownloadOpen, setIsNewDownloadOpen] = useState(false);
   const [sortBy, setSortBy] = useState('kind');
   const [copiedItem, setCopiedItem] = useState(null);
   const [copiedItems, setCopiedItems] = useState([]);
@@ -104,6 +105,14 @@ export function LayoutProvider({ children }) {
   const closeDeleteFolder = useCallback(() => {
     setIsDeleteFolderOpen(false);
     setDeleteTarget(null);
+  }, []);
+
+  const openNewDownload = useCallback(() => {
+    setIsNewDownloadOpen(true);
+  }, []);
+
+  const closeNewDownload = useCallback(() => {
+    setIsNewDownloadOpen(false);
   }, []);
 
   const clearSearchQuery = useCallback(() => {
@@ -718,6 +727,9 @@ export function LayoutProvider({ children }) {
     deleteTarget,
     openDeleteFolder,
     closeDeleteFolder,
+    isNewDownloadOpen,
+    openNewDownload,
+    closeNewDownload,
     sortBy,
     setSortBy,
     copiedItem,
@@ -785,6 +797,9 @@ export function LayoutProvider({ children }) {
     deleteTarget,
     openDeleteFolder,
     closeDeleteFolder,
+    isNewDownloadOpen,
+    openNewDownload,
+    closeNewDownload,
     sortBy,
     setSortBy,
     copiedItem,

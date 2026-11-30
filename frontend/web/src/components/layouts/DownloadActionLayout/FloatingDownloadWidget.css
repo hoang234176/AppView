@@ -1,0 +1,463 @@
+/* Floating Download Widget Container */
+.floating-download-container {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 45;
+  user-select: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Animation wrappers for morphing transition */
+.floating-download-pill-wrapper {
+  transition: opacity 0.22s cubic-bezier(0.4, 0, 0.2, 1),
+              transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+  transform-origin: center bottom;
+}
+
+.floating-download-drawer-wrapper {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%) scale(0.92) translateY(12px);
+  transform-origin: center bottom;
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transition: opacity 0.26s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 0.26s cubic-bezier(0.16, 1, 0.3, 1),
+              visibility 0.26s ease;
+}
+
+/* Expanded state: hide pill with scale-down, show drawer with pop-up */
+.floating-download-container--expanded .floating-download-pill-wrapper {
+  opacity: 0;
+  transform: scale(0.85) translateY(8px);
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.floating-download-container--expanded .floating-download-drawer-wrapper {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateX(-50%) scale(1) translateY(0);
+}
+
+/* Collapsed state: show pill, drawer is hidden */
+.floating-download-container--collapsed .floating-download-pill-wrapper {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: scale(1) translateY(0);
+}
+
+.floating-download-container--collapsed .floating-download-drawer-wrapper {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateX(-50%) scale(0.92) translateY(12px);
+}
+
+/* Collapsed Pill State */
+.floating-download-pill {
+  height: 52px;
+  min-width: 160px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background-color: #f1f5f9;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  border-radius: 9999px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06);
+  padding: 0 16px 0 8px;
+  cursor: default;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.floating-download-pill:hover {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+
+:root.dark .floating-download-pill {
+  background-color: #27272a;
+  color: #f3f4f6;
+  border-color: #3f3f46;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+}
+
+/* Circular SVG Progress */
+.floating-download-circle-wrap {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.floating-download-circle-svg {
+  display: block;
+}
+
+.floating-download-circle-track {
+  stroke: #e5e7eb;
+}
+
+:root.dark .floating-download-circle-track {
+  stroke: #3f3f46;
+}
+
+.floating-download-circle-fill {
+  stroke: #2563eb;
+  transition: stroke-dashoffset 0.3s ease;
+}
+
+.floating-download-circle-percent {
+  position: absolute;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #1f2937;
+  text-align: center;
+  letter-spacing: -0.2px;
+}
+
+:root.dark .floating-download-circle-percent {
+  color: #f9fafb;
+}
+
+/* Pill Count */
+.floating-download-pill-count {
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* Pill Close Button */
+.floating-download-pill-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  border: none;
+  background: transparent;
+  color: #6b7280;
+  cursor: default;
+  padding: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.floating-download-pill-close:hover {
+  background-color: #f3f4f6;
+  color: #111827;
+}
+
+:root.dark .floating-download-pill-close {
+  color: #9ca3af;
+}
+
+:root.dark .floating-download-pill-close:hover {
+  background-color: #3f3f46;
+  color: #ffffff;
+}
+
+.floating-download-pill-close-icon {
+  width: 14px;
+  height: 14px;
+}
+
+/* Expanded Card Drawer */
+.floating-download-drawer {
+  width: 45vw;
+  min-width: 380px;
+  max-width: calc(100vw - 32px);
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+  cursor: default;
+  display: flex;
+  flex-direction: column;
+}
+
+:root.dark .floating-download-drawer {
+  background-color: #27272a;
+  border-color: #3f3f46;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+}
+
+/* Header */
+.floating-download-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid #f3f4f6;
+  background-color: #fafafa;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s ease;
+}
+
+.floating-download-header:hover {
+  background-color: #f4f4f5;
+}
+
+:root.dark .floating-download-header {
+  background-color: #202023;
+  border-color: #333338;
+}
+
+:root.dark .floating-download-header:hover {
+  background-color: #26262b;
+}
+
+.floating-download-header-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #111827;
+}
+
+:root.dark .floating-download-header-title {
+  color: #f9fafb;
+}
+
+.floating-download-header-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  background-color: #eff6ff;
+  color: #2563eb;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+:root.dark .floating-download-header-badge {
+  background-color: rgba(37, 99, 235, 0.2);
+  color: #60a5fa;
+}
+
+.floating-download-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.floating-download-header-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: #6b7280;
+  cursor: default;
+  padding: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.floating-download-header-btn:hover {
+  background-color: #e5e7eb;
+  color: #111827;
+}
+
+:root.dark .floating-download-header-btn {
+  color: #9ca3af;
+}
+
+:root.dark .floating-download-header-btn:hover {
+  background-color: #3f3f46;
+  color: #f3f4f6;
+}
+
+.floating-download-header-icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* Scrollable Content */
+.floating-download-content {
+  max-height: 410px;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Individual Download Card */
+.floating-download-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #f3f4f6;
+  border-radius: 12px;
+  background-color: #ffffff;
+  transition: border-color 0.15s ease;
+}
+
+:root.dark .floating-download-card {
+  background-color: #1f1f23;
+  border-color: #333338;
+}
+
+.floating-download-card-icon {
+  flex-shrink: 0;
+  width: 32px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.floating-download-card-doc {
+  width: 100%;
+  height: 100%;
+}
+
+.floating-download-card-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.floating-download-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.floating-download-card-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: #111827;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-bottom: 0;
+}
+
+:root.dark .floating-download-card-title {
+  color: #f3f4f6;
+}
+
+.floating-download-card-percent {
+  font-size: 12px;
+  font-weight: 600;
+  color: #2563eb;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+:root.dark .floating-download-card-percent {
+  color: #60a5fa;
+}
+
+.floating-download-card-progress-bar {
+  width: 100%;
+  height: 5px;
+  background-color: #e5e7eb;
+  border-radius: 9999px;
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+
+:root.dark .floating-download-card-progress-bar {
+  background-color: #374151;
+}
+
+.floating-download-card-progress-fill {
+  height: 100%;
+  background-color: #2563eb;
+  border-radius: 9999px;
+  transition: width 0.25s ease;
+}
+
+.floating-download-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #6b7280;
+}
+
+:root.dark .floating-download-card-meta {
+  color: #9ca3af;
+}
+
+.floating-download-card-speed {
+  font-weight: 500;
+  color: #2563eb;
+}
+
+:root.dark .floating-download-card-speed {
+  color: #60a5fa;
+}
+
+.floating-download-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.floating-download-card-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: #6b7280;
+  cursor: default;
+  padding: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.floating-download-card-btn:hover {
+  background-color: #f3f4f6;
+  color: #111827;
+}
+
+:root.dark .floating-download-card-btn {
+  color: #9ca3af;
+}
+
+:root.dark .floating-download-card-btn:hover {
+  background-color: #374151;
+  color: #ffffff;
+}
+
+.floating-download-card-btn--danger:hover {
+  background-color: #fef2f2;
+  color: #ef4444;
+}
+
+:root.dark .floating-download-card-btn--danger:hover {
+  background-color: rgba(239, 68, 68, 0.2);
+  color: #f87171;
+}
+
+.floating-download-action-icon {
+  width: 14px;
+  height: 14px;
+}

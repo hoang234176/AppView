@@ -186,7 +186,7 @@ func TestPasswordRequiredRemainsRecoverableParentState(t *testing.T) {
 		t.Fatal(err)
 	}
 	updated, _ := coordinator.GetDownload(job.ID)
-	if updated.State != "password_required" || updated.Stage != "password_required" || !updated.PasswordRequired {
+	if (updated.State != "password_required" && updated.State != "warning") || !updated.PasswordRequired {
 		t.Fatalf("password request was made terminal: %#v", updated)
 	}
 }

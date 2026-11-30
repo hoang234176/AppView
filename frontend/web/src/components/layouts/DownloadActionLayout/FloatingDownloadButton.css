@@ -1,0 +1,59 @@
+/* Nút nổi dấu cộng góc dưới bên phải - phong cách macOS Squircle màu xanh AppView */
+.floating-download-btn {
+  position: fixed;
+  bottom: calc(1.5rem + 30px + env(safe-area-inset-bottom, 0px));
+  right: calc(1.5rem + 30px + env(safe-area-inset-right, 0px));
+  z-index: 999;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background-color: #007aff;
+  border: 1px solid #0071e3;
+  color: #ffffff;
+  box-shadow: 0 4px 16px rgba(0, 122, 255, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin: 0;
+  cursor: default;
+  outline: none;
+  user-select: none;
+  transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+:is(.dark, :root.dark) .floating-download-btn {
+  background-color: #007aff;
+  border-color: #3895ff;
+  color: #ffffff;
+  box-shadow: 0 4px 18px rgba(0, 122, 255, 0.45);
+}
+
+.floating-download-btn:hover {
+  background-color: #0071e3;
+  border-color: #0062cc;
+  transform: scale(1.05);
+  box-shadow: 0 6px 20px rgba(0, 122, 255, 0.45);
+}
+
+:is(.dark, :root.dark) .floating-download-btn:hover {
+  background-color: #0071e3;
+  border-color: #007aff;
+  box-shadow: 0 6px 22px rgba(0, 122, 255, 0.55);
+}
+
+.floating-download-btn:active {
+  transform: scale(0.96);
+  background-color: #0062cc;
+}
+
+:is(.dark, :root.dark) .floating-download-btn:active {
+  background-color: #0062cc;
+}
+
+.floating-download-btn__icon {
+  width: 26px;
+  height: 26px;
+  display: block;
+  flex-shrink: 0;
+}

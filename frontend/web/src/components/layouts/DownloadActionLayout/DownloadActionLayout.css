@@ -1,0 +1,6 @@
+/* DownloadActionLayout - Lớp bao bọc giao diện tương tác download ở tầng ngoài cùng App.jsx */
+.download-action-layout {
+  padding: 0;
+  margin: 0;
+  box-sizing: border-box;
+}

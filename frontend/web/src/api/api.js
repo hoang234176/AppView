@@ -14,7 +14,6 @@ export const HEALTH_CHECK_API = '/health';
 export const VERIFY_COOKIES_API = '/api/v1/cookies/verify';
 export const UPDATE_COOKIES_API = '/api/v1/cookies/update';
 export const SAVE_COOKIES_API = '/api/v1/cookies/save';
-export const GET_COOKIE_CONTENT_API = '/api/v1/cookies/content';
 export const GET_TREE_FOLDER_API = '/api/v1/tree-folder';
 export const GET_FOLDER_CONTENTS_API = '/api/v1/folder';
 export const GET_FOLDER_STATS_API = '/api/v1/folder/stats';
@@ -33,6 +32,11 @@ export const MOVE_PICTURE_API = '/api/v1/move/picture';
 export const MOVE_VIDEO_API = '/api/v1/move/video';
 export const MOVE_BATCH_API = '/api/v1/move/batch';
 export const STORAGE_DRIVES_API = '/api/v1/storage';
+export const CREATE_DOWNLOAD_API = '/api/v1/download';
+export const PREVIEW_DOWNLOAD_API = '/api/v1/download/preview';
+export const PROBE_DOWNLOAD_V2_API = '/api/v2/download/probe';
+export const CONFIRM_DOWNLOAD_V2_API = '/api/v2/download/confirm';
+export const DOWNLOADS_V2_API = '/api/v2/download';
 
 // 2. HTTP METHODS VIẾT HOA
 export const HTTP_METHOD_GET = 'GET';
@@ -61,6 +65,7 @@ export const DEFAULT_MOVE_FOLDER_TIMEOUT_MS = 0; // 0 = Không giới hạn time
 export const DEFAULT_MOVE_PICTURE_TIMEOUT_MS = 0; // 0 = Không giới hạn timeout
 export const DEFAULT_MOVE_VIDEO_TIMEOUT_MS = 0; // 0 = Không giới hạn timeout
 export const DEFAULT_MOVE_BATCH_TIMEOUT_MS = 0; // 0 = Không giới hạn timeout
+export const DEFAULT_PREVIEW_DOWNLOAD_TIMEOUT_MS = 60000;
 
 // 4. IMPORT & RE-EXPORT CÁC MODULE API CHỨC NĂNG
 import { checkCoordinatorHealth, getStorageDrivesApi } from './serverApi';
@@ -68,7 +73,6 @@ import {
   verifyCookiesApi,
   updateCookiesApi,
   saveCookiesApi,
-  getCookieContentApi,
 } from './cookieApi';
 import {
   getFolderTreeApi,
@@ -92,6 +96,7 @@ import {
   moveBatchApi,
 } from './itemActionApi';
 import { fetchImageBlobApi } from './mediaApi';
+import { probeDownloadUrlApi } from './downloadApi';
 
 export {
   checkCoordinatorHealth,
@@ -99,7 +104,6 @@ export {
   verifyCookiesApi,
   updateCookiesApi,
   saveCookiesApi,
-  getCookieContentApi,
   getFolderTreeApi,
   getFolderContentsApi,
   getFolderStatsApi,
@@ -118,6 +122,7 @@ export {
   moveVideoApi,
   moveBatchApi,
   fetchImageBlobApi,
+  probeDownloadUrlApi,
 };
 
 export default {
@@ -126,7 +131,6 @@ export default {
   VERIFY_COOKIES_API,
   UPDATE_COOKIES_API,
   SAVE_COOKIES_API,
-  GET_COOKIE_CONTENT_API,
   GET_TREE_FOLDER_API,
   GET_FOLDER_CONTENTS_API,
   GET_FOLDER_STATS_API,
@@ -173,7 +177,6 @@ export default {
   verifyCookiesApi,
   updateCookiesApi,
   saveCookiesApi,
-  getCookieContentApi,
   getFolderTreeApi,
   getFolderContentsApi,
   getFolderStatsApi,
@@ -192,4 +195,5 @@ export default {
   moveVideoApi,
   moveBatchApi,
   fetchImageBlobApi,
+  probeDownloadUrlApi,
 };

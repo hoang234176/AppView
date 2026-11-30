@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"context"
 	"image"
 	"image/color"
 	"image/png"
@@ -101,14 +102,15 @@ func TestEnsureThumbnailConcurrentInFlight(t *testing.T) {
 }
 
 func TestEnsureVideoThumbnail(t *testing.T) {
-	if _, err := exec.LookPath("ffmpeg"); err != nil {
+	ffmpegCmd, err := EnsureTool(context.Background(), ToolFFmpeg)
+	if err != nil {
 		t.Skip("ffmpeg not installed, skipping video thumbnail test")
 	}
 	tempDir := t.TempDir()
 	srcVidPath := filepath.Join(tempDir, "clip.mp4")
 	thumbPath := filepath.Join(tempDir, ".thumbnails", "clip.mp4.jpg")
 
-	cmd := exec.Command("ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=blue:s=320x240:d=1", "-vcodec", "libx264", srcVidPath)
+	cmd := exec.Command(ffmpegCmd, "-y", "-f", "lavfi", "-i", "color=c=blue:s=320x240:d=1", "-vcodec", "libx264", srcVidPath)
 	if err := cmd.Run(); err != nil {
 		t.Fatalf("failed to create test video: %v", err)
 	}
@@ -124,7 +126,8 @@ func TestEnsureVideoThumbnail(t *testing.T) {
 }
 
 func TestEnsureMultipleVideoThumbnailsConcurrent(t *testing.T) {
-	if _, err := exec.LookPath("ffmpeg"); err != nil {
+	ffmpegCmd, err := EnsureTool(context.Background(), ToolFFmpeg)
+	if err != nil {
 		t.Skip("ffmpeg not installed, skipping video thumbnail test")
 	}
 	tempDir := t.TempDir()
@@ -134,11 +137,11 @@ func TestEnsureMultipleVideoThumbnailsConcurrent(t *testing.T) {
 	srcVidPath2 := filepath.Join(tempDir, "clip2.mp4")
 	thumbPath2 := filepath.Join(tempDir, ".thumbnails", "clip2.mp4.jpg")
 
-	cmd1 := exec.Command("ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=red:s=320x240:d=1", "-vcodec", "libx264", srcVidPath1)
+	cmd1 := exec.Command(ffmpegCmd, "-y", "-f", "lavfi", "-i", "color=c=red:s=320x240:d=1", "-vcodec", "libx264", srcVidPath1)
 	if err := cmd1.Run(); err != nil {
 		t.Fatalf("failed to create test video 1: %v", err)
 	}
-	cmd2 := exec.Command("ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=green:s=320x240:d=1", "-vcodec", "libx264", srcVidPath2)
+	cmd2 := exec.Command(ffmpegCmd, "-y", "-f", "lavfi", "-i", "color=c=green:s=320x240:d=1", "-vcodec", "libx264", srcVidPath2)
 	if err := cmd2.Run(); err != nil {
 		t.Fatalf("failed to create test video 2: %v", err)
 	}

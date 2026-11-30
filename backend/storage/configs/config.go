@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -30,6 +29,50 @@ var STORAGE_DRIVES = []StorageDrive{
 	{ID: "SSD", Name: "SSD", Path: "/Volumes/SSD"},
 }
 
+// isWindowsDrivePath reports whether s starts with an ASCII drive letter and colon (e.g. "D:\Media" or "D:/Media").
+func isWindowsDrivePath(s string) bool {
+	if len(s) < 2 || s[1] != ':' {
+		return false
+	}
+	c := s[0]
+	return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+}
+
+// parseDriveEntry parses one STORAGE_DRIVES item supporting "ID:Path", "ID=Path", or a raw path (including Windows "D:\Media").
+func parseDriveEntry(part string) (StorageDrive, bool) {
+	trimmed := strings.TrimSpace(part)
+	if trimmed == "" {
+		return StorageDrive{}, false
+	}
+
+	var id, rawPath string
+	if eqIdx := strings.Index(trimmed, "="); eqIdx > 0 {
+		id = strings.TrimSpace(trimmed[:eqIdx])
+		rawPath = strings.TrimSpace(trimmed[eqIdx+1:])
+	} else if isWindowsDrivePath(trimmed) {
+		rawPath = trimmed
+		id = strings.ToUpper(trimmed[:1])
+	} else if colonIdx := strings.Index(trimmed, ":"); colonIdx >= 0 {
+		id = strings.TrimSpace(trimmed[:colonIdx])
+		rawPath = strings.TrimSpace(trimmed[colonIdx+1:])
+	} else {
+		rawPath = trimmed
+	}
+
+	cleanPath := filepath.Clean(rawPath)
+	if cleanPath == "" || cleanPath == "." {
+		return StorageDrive{}, false
+	}
+	if id == "" {
+		id = filepath.Base(cleanPath)
+	}
+	return StorageDrive{
+		ID:   id,
+		Name: id,
+		Path: cleanPath,
+	}, true
+}
+
 // InitDefaultRootPath reloads DEFAULT_ROOT_PATH and STORAGE_DRIVES from environment variables.
 // If neither is set, it defaults to "/Volumes/HDD" and "/Volumes/SSD".
 func InitDefaultRootPath() {
@@ -45,25 +88,9 @@ func InitDefaultRootPath() {
 	if drivesEnv != "" {
 		var parsed []StorageDrive
 		for _, part := range strings.Split(drivesEnv, ",") {
-			part = strings.TrimSpace(part)
-			if part == "" {
-				continue
+			if drive, ok := parseDriveEntry(part); ok {
+				parsed = append(parsed, drive)
 			}
-			id, path, ok := strings.Cut(part, ":")
-			if !ok {
-				path = id
-				id = filepath.Base(path)
-			}
-			id = strings.TrimSpace(id)
-			path = filepath.Clean(strings.TrimSpace(path))
-			if id == "" {
-				id = filepath.Base(path)
-			}
-			parsed = append(parsed, StorageDrive{
-				ID:   id,
-				Name: id,
-				Path: path,
-			})
 		}
 		if len(parsed) > 0 {
 			STORAGE_DRIVES = parsed
@@ -80,41 +107,6 @@ func init() {
 	InitDefaultRootPath()
 }
 
-// isPathMounted verifies whether path is a real mounted volume rather than an unmounted ghost folder on the host disk.
-func isPathMounted(path string) bool {
-	cleanPath := filepath.Clean(path)
-	fi, err := os.Lstat(cleanPath)
-	if err != nil {
-		return false
-	}
-	if fi.Mode()&os.ModeSymlink != 0 {
-		return false
-	}
-
-	parent := filepath.Dir(cleanPath)
-	pfi, err := os.Lstat(parent)
-	if err != nil {
-		return false
-	}
-
-	stat, ok1 := fi.Sys().(*syscall.Stat_t)
-	pstat, ok2 := pfi.Sys().(*syscall.Stat_t)
-	if !ok1 || !ok2 {
-		return false
-	}
-
-	// For macOS /Volumes/<Name> or Linux /media/<Name> /mnt/<Name>:
-	// If the directory is under a system mount root, its device ID MUST differ from parent.
-	parentClean := filepath.Clean(parent)
-	if parentClean == "/Volumes" || strings.HasPrefix(parentClean, "/Volumes/") ||
-		parentClean == "/media" || strings.HasPrefix(parentClean, "/media/") ||
-		parentClean == "/mnt" || strings.HasPrefix(parentClean, "/mnt/") {
-		return stat.Dev != pstat.Dev
-	}
-
-	return true
-}
-
 // GetDrivesWithStats returns all configured drives with their current disk usage stats.
 func GetDrivesWithStats() []StorageDrive {
 	drives := make([]StorageDrive, len(STORAGE_DRIVES))
@@ -122,12 +114,7 @@ func GetDrivesWithStats() []StorageDrive {
 
 	for i := range drives {
 		cleanPath := filepath.Clean(drives[i].Path)
-		var stat syscall.Statfs_t
-		if isPathMounted(cleanPath) && syscall.Statfs(cleanPath, &stat) == nil && int64(stat.Blocks) > 0 {
-			block := int64(stat.Bsize)
-			total := int64(stat.Blocks) * block
-			avail := int64(stat.Bavail) * block
-			used := total - int64(stat.Bfree)*block
+		if total, avail, used, ok := readDiskUsage(cleanPath); ok {
 			var percent float64
 			if total > 0 {
 				percent = float64(used) / float64(total) * 100

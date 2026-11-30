@@ -241,14 +241,15 @@ func TestGetTreeFolderSuccess(t *testing.T) {
 	}
 
 	var body struct {
+		Status  string                 `json:"status"`
 		Message string                 `json:"message"`
 		Data    []*protocol.FolderNode `json:"data"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		t.Fatalf("failed to parse JSON response: %v", err)
 	}
-	if body.Message != "Success" {
-		t.Fatalf("expected message 'Success', got %q", body.Message)
+	if body.Status != "success" {
+		t.Fatalf("expected status 'success', got %q", body.Status)
 	}
 	if len(body.Data) != 1 || body.Data[0].Name != "TestFolder" {
 		t.Fatalf("expected 1 folder with Name 'TestFolder', got %+v", body.Data)
@@ -272,14 +273,15 @@ func TestGetFolderSuccess(t *testing.T) {
 	}
 
 	var body struct {
+		Status  string                         `json:"status"`
 		Message string                         `json:"message"`
 		Data    *protocol.FolderContentsResult `json:"data"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		t.Fatalf("failed to parse JSON response: %v", err)
 	}
-	if body.Message != "Success" {
-		t.Fatalf("expected message 'Success', got %q", body.Message)
+	if body.Status != "success" {
+		t.Fatalf("expected status 'success', got %q", body.Status)
 	}
 	if body.Data.TotalFolders != 1 || len(body.Data.Folders) != 1 || body.Data.Folders[0].Name != "SubDir" {
 		t.Fatalf("expected 1 folder SubDir, got %+v", body.Data.Folders)
@@ -306,11 +308,11 @@ func TestCreateFolderSuccess(t *testing.T) {
 		t.Fatalf("expected 201 Created, got %d: %s", response.Code, response.Body.String())
 	}
 
-	var body protocol.FolderCreateResult
+	var body ApiResponse[protocol.FolderCreateResult]
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		t.Fatalf("failed to parse JSON response: %v", err)
 	}
-	if body.Data == nil || body.Data.Name != "NewSubFolder" {
+	if body.Status != "success" || body.Data.Data == nil || body.Data.Data.Name != "NewSubFolder" {
 		t.Fatalf("expected folder data with Name 'NewSubFolder', got %+v", body.Data)
 	}
 }
@@ -373,11 +375,11 @@ func TestRenameFolderSuccess(t *testing.T) {
 		t.Fatalf("expected 200 OK, got %d: %s", response.Code, response.Body.String())
 	}
 
-	var body protocol.FolderRenameResult
+	var body ApiResponse[protocol.FolderRenameResult]
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		t.Fatalf("failed to parse JSON response: %v", err)
 	}
-	if body.Data == nil || body.Data.Name != "RenamedFolder" {
+	if body.Status != "success" || body.Data.Data == nil || body.Data.Data.Name != "RenamedFolder" {
 		t.Fatalf("expected folder data with Name 'RenamedFolder', got %+v", body.Data)
 	}
 }
@@ -412,14 +414,11 @@ func TestDeleteFolderSuccess(t *testing.T) {
 		t.Fatalf("expected 200 OK, got %d: %s", response.Code, response.Body.String())
 	}
 
-	var body struct {
-		Message string                      `json:"message"`
-		Data    protocol.FolderDeleteResult `json:"data"`
-	}
+	var body ApiResponse[protocol.FolderDeleteResult]
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		t.Fatalf("failed to parse JSON response: %v", err)
 	}
-	if !body.Data.Deleted || body.Data.Path != "test/sub" {
+	if body.Status != "success" || !body.Data.Deleted || body.Data.Path != "test/sub" {
 		t.Fatalf("expected valid folder delete result, got %+v", body.Data)
 	}
 
@@ -460,14 +459,11 @@ func TestCopyFolderSuccess(t *testing.T) {
 		t.Fatalf("expected 200 OK, got %d: %s", response.Code, response.Body.String())
 	}
 
-	var body struct {
-		Message string                     `json:"message"`
-		Data    *protocol.FolderCopyResult `json:"data"`
-	}
+	var body ApiResponse[protocol.FolderCopyResult]
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		t.Fatalf("failed to parse JSON response: %v", err)
 	}
-	if body.Data == nil || !body.Data.Copied || body.Data.NewPath != "test/dest/src" {
+	if body.Status != "success" || !body.Data.Copied || body.Data.NewPath != "test/dest/src" {
 		t.Fatalf("expected copied true and NewPath 'test/dest/src', got %+v", body.Data)
 	}
 }
@@ -489,14 +485,11 @@ func TestMoveFolderSuccess(t *testing.T) {
 		t.Fatalf("expected 200 OK, got %d: %s", response.Code, response.Body.String())
 	}
 
-	var body struct {
-		Message string                     `json:"message"`
-		Data    *protocol.FolderMoveResult `json:"data"`
-	}
+	var body ApiResponse[protocol.FolderMoveResult]
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		t.Fatalf("failed to parse JSON response: %v", err)
 	}
-	if body.Data == nil || !body.Data.Moved || body.Data.NewPath != "test/dest/src" {
+	if body.Status != "success" || !body.Data.Moved || body.Data.NewPath != "test/dest/src" {
 		t.Fatalf("expected moved true and NewPath 'test/dest/src', got %+v", body.Data)
 	}
 }
@@ -624,14 +617,11 @@ func TestBatchDeleteSuccess(t *testing.T) {
 		t.Fatalf("expected 200 OK, got %d: %s", response.Code, response.Body.String())
 	}
 
-	var body struct {
-		Message string                      `json:"message"`
-		Data    *protocol.BatchDeleteResult `json:"data"`
-	}
+	var body ApiResponse[protocol.BatchDeleteResult]
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		t.Fatalf("failed to parse JSON response: %v", err)
 	}
-	if body.Data == nil || body.Data.DeletedItems != 2 {
+	if body.Status != "success" || body.Data.DeletedItems != 2 {
 		t.Fatalf("expected 2 deleted items, got %+v", body.Data)
 	}
 }
@@ -653,14 +643,11 @@ func TestBatchMoveSuccess(t *testing.T) {
 		t.Fatalf("expected 200 OK, got %d: %s", response.Code, response.Body.String())
 	}
 
-	var body struct {
-		Message string                    `json:"message"`
-		Data    *protocol.BatchMoveResult `json:"data"`
-	}
+	var body ApiResponse[protocol.BatchMoveResult]
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		t.Fatalf("failed to parse JSON response: %v", err)
 	}
-	if body.Data == nil || body.Data.MovedItems != 2 {
+	if body.Status != "success" || body.Data.MovedItems != 2 {
 		t.Fatalf("expected 2 moved items, got %+v", body.Data)
 	}
 }

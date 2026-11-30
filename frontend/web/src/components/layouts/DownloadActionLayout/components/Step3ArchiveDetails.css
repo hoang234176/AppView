@@ -1,0 +1,274 @@
+/* Step3 Archive Details - Cô lập scope theo Quy tắc 1 */
+.step3-archive-container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex: 1;
+  height: 100%;
+}
+
+/* 2 Card đứng song song chiếm chiều cao cân xứng */
+.step3-archive-grid {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+}
+
+.step3-archive-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  height: 100%;
+  min-height: 180px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 16px 12px;
+  background-color: #f8fafc;
+  box-sizing: border-box;
+  cursor: default;
+  min-width: 0;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+:is(.dark, :root.dark) .step3-archive-card {
+  background-color: #1a1a1c;
+  border-color: #2e2e32;
+}
+
+/* Khu vực Icon phía trên của từng Card */
+.step3-archive-card__icon-zone {
+  width: 100%;
+  height: auto;
+  max-height: 120px;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 80px;
+}
+
+/* Icon Nguồn (Single / Multipart) chiếm 60% chiều ngang khối icon */
+.step3-archive-card__source-icon {
+  width: 60%;
+  max-width: 90px;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  color: #2563eb;
+}
+
+:is(.dark, :root.dark) .step3-archive-card__source-icon {
+  color: #60a5fa;
+}
+
+/* Icon Ổ đĩa (Drive) chiếm 60% chiều ngang khối icon */
+.step3-archive-card__drive-wrapper {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.step3-archive-card__drive-icon {
+  width: 60%;
+  max-width: 80px;
+  height: auto;
+  aspect-ratio: 156 / 184;
+  color: #475569;
+}
+
+:is(.dark, :root.dark) .step3-archive-card__drive-icon {
+  color: #94a3b8;
+}
+
+/* Icon Thư mục xanh macOS chiếm 60% chiều ngang khối icon */
+.step3-archive-card__folder-wrapper {
+  width: 60%;
+  max-width: 104px;
+  aspect-ratio: 104 / 88;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.step3-archive-card__folder-wrapper .folder-preview-icon {
+  width: 100%;
+  height: 100%;
+  transform: none;
+}
+
+/* Khu vực thông tin tên và nhãn phía dưới */
+.step3-archive-card__info-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.step3-archive-card__name {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  line-height: 1.25;
+}
+
+:is(.dark, :root.dark) .step3-archive-card__name {
+  color: #f8fafc;
+}
+
+.step3-archive-card__meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 3px;
+}
+
+.step3-archive-card__size {
+  font-size: 0.6875rem;
+  color: #64748b;
+}
+
+:is(.dark, :root.dark) .step3-archive-card__size {
+  color: #94a3b8;
+}
+
+.step3-archive-card__badge {
+  font-size: 0.625rem;
+  font-weight: 500;
+  background-color: #e0f2fe;
+  color: #0369a1;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+:is(.dark, :root.dark) .step3-archive-card__badge {
+  background-color: #0c4a6e;
+  color: #7dd3fc;
+}
+
+
+/* Biểu tượng mũi tên luồng ở giữa 2 card */
+.step3-archive-flow-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #94a3b8;
+  flex-shrink: 0;
+  cursor: default;
+}
+
+:is(.dark, :root.dark) .step3-archive-flow-arrow {
+  color: #52525b;
+}
+
+.step3-archive-flow-arrow__icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* Ô nhập Password kèm nút con mắt bật/tắt hiển thị */
+.step3-archive-password-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.step3-archive-password-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+:is(.dark, :root.dark) .step3-archive-password-label {
+  color: #cbd5e1;
+}
+
+.step3-archive-password-input-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.step3-archive-password-input {
+  width: 100%;
+  height: 38px;
+  background-color: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 9999px;
+  padding: 0 42px 0 16px;
+  box-sizing: border-box;
+  font-size: 0.875rem;
+  color: #0f172a;
+  cursor: text;
+  outline: none;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+:is(.dark, :root.dark) .step3-archive-password-input {
+  background-color: #18181b;
+  border-color: #3f3f46;
+  color: #ffffff;
+}
+
+.step3-archive-password-input:focus {
+  border-color: #3b82f6;
+  background-color: #ffffff;
+}
+
+:is(.dark, :root.dark) .step3-archive-password-input:focus {
+  border-color: #60a5fa;
+  background-color: #121214;
+}
+
+.step3-archive-password-input::placeholder {
+  color: #94a3b8;
+}
+
+.step3-archive-password-toggle-btn {
+  position: absolute;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  border: none;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #94a3b8;
+  cursor: default;
+  border-radius: 6px;
+  padding: 0;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.step3-archive-password-toggle-btn:hover {
+  color: #334155;
+  background-color: #f1f5f9;
+}
+
+:is(.dark, :root.dark) .step3-archive-password-toggle-btn:hover {
+  color: #f8fafc;
+  background-color: #27272a;
+}
+
+.step3-archive-password-toggle-icon {
+  width: 16px;
+  height: 16px;
+}
