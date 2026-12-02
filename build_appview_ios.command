@@ -214,6 +214,17 @@ echo -e "    • Chi tiết log  : ${BUILD_LOG}\n"
 
 cd "$IOS_DIR" || exit 1
 
+if [ -f "Podfile" ] && { [ ! -f "Pods/Manifest.lock" ] || ! cmp -s "Podfile.lock" "Pods/Manifest.lock"; }; then
+    start_shimmer "Đang đồng bộ CocoaPods (pod install)..."
+    if ! pod install >> "$BUILD_LOG" 2>&1; then
+        log_error "Đồng bộ CocoaPods (pod install) thất bại! Xem log: $BUILD_LOG"
+        read -n 1 -s -r -p "Nhấn phím bất kỳ để thoát..."
+        exit 1
+    fi
+    stop_shimmer
+    log_success "Đã đồng bộ CocoaPods thành công."
+fi
+
 # Thiết lập pipefail để bắt lỗi chính xác từ xcodebuild
 set -o pipefail
 

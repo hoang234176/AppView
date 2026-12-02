@@ -36,7 +36,7 @@ export const MediaInfoModal = ({
     : (item.name ? item.name.split('.').pop().toUpperCase() : 'UNKNOWN');
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 animate-fade-in">
+    <div className="fixed inset-0 z-[999999] flex items-center justify-center p-4 bg-black/80 animate-fade-in">
       <div className="bg-[#1c1d21] border border-[#383c42] rounded-[28px] p-5 sm:p-6 max-w-md w-full shadow-2xl space-y-4 animate-fade-in">
         
         {/* Header */}

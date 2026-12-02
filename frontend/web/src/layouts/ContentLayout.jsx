@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import {
   Breadcrumbs,
   FolderGrid,
@@ -18,7 +18,24 @@ import './ContentLayout.css';
  * Folder/Video/Picture Grids, and Load More pagination.
  */
 export const ContentLayout = memo(() => {
-  const { loading, errorInfo, hasContent, onEmptyContextMenu } = useContentStatus();
+  const {
+    loading,
+    isFiltering,
+    errorInfo,
+    hasContent,
+    onEmptyContextMenu,
+    fileTypeFilters,
+    mxhFilters,
+    searchQuery,
+    currentPath,
+  } = useContentStatus();
+  const scrollBodyRef = useRef(null);
+
+  useEffect(() => {
+    if (scrollBodyRef.current) {
+      scrollBodyRef.current.scrollTop = 0;
+    }
+  }, [fileTypeFilters, mxhFilters, searchQuery, currentPath]);
 
   return (
     <div className="content-canvas">
@@ -29,10 +46,11 @@ export const ContentLayout = memo(() => {
 
       {/* Scrollable Content Body */}
       <main
+        ref={scrollBodyRef}
         onContextMenu={onEmptyContextMenu}
         className="content-scroll-body custom-scrollbar"
       >
-        {loading ? (
+        {loading || isFiltering ? (
           <LoadingSkeleton />
         ) : errorInfo ? (
           <ErrorState />

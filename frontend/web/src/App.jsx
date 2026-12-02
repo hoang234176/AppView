@@ -106,6 +106,7 @@ function App() {
     visiblePictures,
     visibleVideos,
     hasContent,
+    isFiltering,
   } = useMediaFilter({
     folders,
     pictures,
@@ -272,6 +273,15 @@ function App() {
         if (next.length !== prev.length) setTotalVideos((c) => Math.max(0, c - 1));
         return next;
       });
+      window.dispatchEvent(
+        new CustomEvent('items-deleted', {
+          detail: {
+            path: item?.path,
+            name: item?.name,
+            paths: item?.path ? [item.path] : [],
+          },
+        })
+      );
     }
   }, [loadTreeData, setFolders, setPictures, setTotalFolders, setTotalPictures, setTotalVideos, setVideos]);
 
@@ -340,6 +350,7 @@ function App() {
     drives,
     activeDrive,
     handleNavigate,
+    onNavigate: handleNavigate,
     handleSelectDrive,
     handleFolderContextMenu,
     handleEmptyContextMenu,
@@ -373,6 +384,7 @@ function App() {
     totalPictures: searchQuery.trim() ? filteredPictures.length : totalPictures,
     totalVideos: searchQuery.trim() ? filteredVideos.length : totalVideos,
     loading,
+    isFiltering,
     errorInfo,
     onRetry: handleRefreshAll,
     hasContent,
@@ -524,6 +536,7 @@ function App() {
     totalPictures,
     totalVideos,
     loading,
+    isFiltering,
     errorInfo,
     handleRefreshAll,
     hasContent,

@@ -1,0 +1,135 @@
+/* VideoViewerHeader.css - Scoped styles cho thanh hiển thị và cụm nút trên video */
+
+.video-viewer-header {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4.5rem;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  z-index: 10;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.75) 0%, rgba(0, 0, 0, 0.4) 50%, rgba(0, 0, 0, 0) 100%);
+  padding: 1rem 1rem 0 1rem;
+  margin: 0;
+  box-sizing: border-box;
+  user-select: none;
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.25s ease-in-out, visibility 0.25s ease-in-out;
+}
+
+.video-viewer-header--hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.video-viewer-header__left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+  min-width: 0;
+  max-width: 35%;
+  padding: 0;
+  margin: 0;
+}
+
+/* Viên thuốc (Pill Badge) màu xanh dương ở chính giữa Header */
+.video-viewer-header__pill {
+  position: absolute;
+  left: 50%;
+  top: 1.25rem;
+  transform: translateX(-50%);
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background-color: rgba(59, 130, 246, 0.16);
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  border-radius: 9999px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  padding: 0 12px;
+  margin: 0;
+  color: #60a5fa;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  cursor: default;
+  pointer-events: auto;
+  box-sizing: border-box;
+}
+
+.video-viewer-header__pill-num-box {
+  display: inline-block;
+  overflow: hidden;
+  height: 18px;
+  line-height: 18px;
+  vertical-align: middle;
+  padding: 0;
+  margin: 0;
+}
+
+.video-viewer-header__pill-slash {
+  color: rgba(96, 165, 250, 0.6);
+  font-weight: 400;
+  user-select: none;
+  padding: 0;
+  margin: 0;
+}
+
+.video-viewer-header__pill-num {
+  display: inline-block;
+  will-change: transform, opacity;
+  padding: 0;
+  margin: 0;
+}
+
+.video-viewer-header__pill-num--slide-up {
+  animation: videoPillSlideUp 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.video-viewer-header__pill-num--slide-down {
+  animation: videoPillSlideDown 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes videoPillSlideUp {
+  0% {
+    transform: translate3d(0, 75%, 0);
+    opacity: 0.2;
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes videoPillSlideDown {
+  0% {
+    transform: translate3d(0, -75%, 0);
+    opacity: 0.2;
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+.video-viewer-header__title {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: #f1f5f9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  padding: 0;
+  margin: 0;
+}

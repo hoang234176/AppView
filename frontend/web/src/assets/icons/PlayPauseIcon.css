@@ -1,0 +1,34 @@
+/* PlayPauseIcon.css - Hiệu ứng biến hình vector giữa Play (tam giác) và Pause (2 thanh đứng) */
+
+.play-pause-icon {
+  display: block;
+  user-select: none;
+  cursor: default;
+  padding: 0;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.play-pause-icon__path {
+  fill: currentColor;
+  transition: d 0.28s cubic-bezier(0.25, 1, 0.5, 1);
+  will-change: d;
+}
+
+/* Trạng thái đang phát video (icon hiển thị Pause: 2 thanh đứng song song) */
+.play-pause-icon--playing .play-pause-icon__path--left {
+  d: path("M 6 5 L 10 5 L 10 19 L 6 19 Z");
+}
+
+.play-pause-icon--playing .play-pause-icon__path--right {
+  d: path("M 14 5 L 18 5 L 18 19 L 14 19 Z");
+}
+
+/* Trạng thái đang tạm dừng (icon hiển thị Play: khối tam giác hướng sang phải) */
+.play-pause-icon--paused .play-pause-icon__path--left {
+  d: path("M 8 5 L 13.5 8.5 L 13.5 15.5 L 8 19 Z");
+}
+
+.play-pause-icon--paused .play-pause-icon__path--right {
+  d: path("M 13.5 8.5 L 19 12 L 19 12 L 13.5 15.5 Z");
+}

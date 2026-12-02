@@ -13,6 +13,10 @@ __pycache__/
 # AppView local state & temporary build artifacts
 .tmp-appview/
 
+# Bruno API collections
+bruno/
+test.telegram/
+
 # macOS
 .DS_Store
 .DS_Store?

@@ -1,0 +1,88 @@
+/* VideoViewerIndicator.css - Scoped styles cho thẻ HUD phản hồi trung tâm (Center Indicator) */
+
+.video-viewer-indicator {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0.9);
+  z-index: 6;
+  pointer-events: none;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background-color: #18181b;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  padding: 0;
+  margin: 0;
+  opacity: 0.95;
+  animation: videoViewerIndicatorFade 500ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+/* Biểu tượng Play và Pause */
+.video-viewer-indicator__icon {
+  width: 32px;
+  height: 32px;
+  display: block;
+  fill: currentColor;
+  flex-shrink: 0;
+}
+
+/* Biểu tượng vòng tròn tua 5s (Rewind và Forward) */
+.video-viewer-indicator__icon-seek {
+  width: 34px;
+  height: 34px;
+  display: block;
+  flex-shrink: 0;
+}
+
+/* Hiệu ứng xoay tròn 1 vòng (360 độ) trong 500ms quanh tâm chuẩn 50% 50% */
+.video-viewer-indicator .video-viewer-footer__ring {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+}
+
+.video-viewer-indicator .video-viewer-footer__ring--spin-rewind {
+  animation: videoViewerIndicatorSpinRewind 500ms cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
+}
+
+.video-viewer-indicator .video-viewer-footer__ring--spin-forward {
+  animation: videoViewerIndicatorSpinForward 500ms cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
+}
+
+@keyframes videoViewerIndicatorSpinRewind {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes videoViewerIndicatorSpinForward {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes videoViewerIndicatorFade {
+  0% {
+    transform: translate(-50%, -50%) scale(0.85);
+    opacity: 0.95;
+  }
+  65% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.08);
+    opacity: 0;
+  }
+}

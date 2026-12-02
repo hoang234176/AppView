@@ -1,0 +1,10 @@
+/* VideoViewerActions.css - Scoped styles cho cụm nút thao tác ở góc trên bên phải */
+
+.video-viewer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+  padding: 0;
+  margin: 0;
+}

@@ -53,3 +53,9 @@ input[type="password"]::-ms-reveal,
 input[type="password"]::-ms-clear {
   display: none;
 }
+
+/* Remove default browser focus ring across the app */
+*:focus,
+*:focus-visible {
+  outline: none !important;
+}

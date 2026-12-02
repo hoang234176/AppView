@@ -1,0 +1,218 @@
+/* VideoViewerFooter.css - Scoped styles cho dải màu đệm và thanh điều khiển 2 tầng phía dưới của Video Viewer */
+
+.video-viewer-footer {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: auto;
+  min-height: 5.75rem;
+  z-index: 10;
+  pointer-events: auto;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.5) 60%, rgba(0, 0, 0, 0) 100%);
+  padding: 0 1rem 1rem 1rem;
+  margin: 0;
+  box-sizing: border-box;
+  user-select: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 10px;
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.25s ease-in-out, visibility 0.25s ease-in-out;
+}
+
+.video-viewer-footer--hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Tầng trên: Thanh thời gian và rãnh tiến trình */
+.video-viewer-footer__timeline-row {
+  width: 100%;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 4px;
+  margin: 0;
+  box-sizing: border-box;
+  user-select: none;
+  cursor: default;
+}
+
+.video-viewer-footer__time {
+  font-size: 13px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.72);
+  font-weight: 500;
+  letter-spacing: 0.5px;
+  flex-shrink: 0;
+  cursor: default;
+  padding: 0;
+  margin: 0;
+}
+
+.video-viewer-footer__track-container {
+  flex: 1;
+  min-width: 60px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  position: relative;
+  cursor: default;
+  padding: 0;
+  margin: 0;
+  touch-action: none;
+}
+
+.video-viewer-footer__track {
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background-color: rgba(255, 255, 255, 0.24);
+  position: relative;
+  transition: height 0.15s ease;
+  overflow: visible;
+  padding: 0;
+  margin: 0;
+}
+
+.video-viewer-footer__track-container:hover .video-viewer-footer__track {
+  height: 6px;
+  border-radius: 3px;
+}
+
+.video-viewer-footer__track-fill {
+  height: 100%;
+  background-color: #ffffff;
+  border-radius: inherit;
+  position: relative;
+  padding: 0;
+  margin: 0;
+}
+
+.video-viewer-footer__thumb {
+  position: absolute;
+  right: -5px;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background-color: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  transform: translateY(-50%) scale(1);
+  transition: transform 0.15s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.15s ease;
+  pointer-events: none;
+  padding: 0;
+  margin: 0;
+}
+
+.video-viewer-footer__track-container:hover .video-viewer-footer__thumb,
+.video-viewer-footer__track-container--dragging .video-viewer-footer__thumb {
+  transform: translateY(-50%) scale(1.3);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+.video-viewer-footer__track-container--dragging .video-viewer-footer__track {
+  height: 6px;
+  border-radius: 3px;
+}
+
+/* Tầng dưới: Hàng nút tương tác với video */
+.video-viewer-footer__controls-row {
+  width: 100%;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0;
+  margin: 0;
+}
+
+.video-viewer-footer__left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.video-viewer-footer__right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.video-viewer-footer__btn {
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(255, 255, 255, 0.12);
+  color: #f1f5f9;
+  border: none;
+  border-radius: 50%;
+  padding: 0;
+  margin: 0;
+  cursor: default;
+  user-select: none;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, transform 0.15s ease, color 0.15s ease;
+}
+
+.video-viewer-footer__btn:hover {
+  background-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.video-viewer-footer__btn:active {
+  transform: scale(0.92);
+  background-color: rgba(255, 255, 255, 0.28);
+}
+
+.video-viewer-footer__btn-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+/* Hiệu ứng xoay tròn 1 vòng (360 độ) trong 500ms quanh tâm chuẩn 50% 50% */
+.video-viewer-footer__ring {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+}
+
+.video-viewer-footer__ring--spin-rewind {
+  animation: videoViewerRingSpinRewind 500ms cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
+}
+
+.video-viewer-footer__ring--spin-forward {
+  animation: videoViewerRingSpinForward 500ms cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
+}
+
+@keyframes videoViewerRingSpinRewind {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes videoViewerRingSpinForward {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}

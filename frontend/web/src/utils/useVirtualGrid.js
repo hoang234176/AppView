@@ -41,6 +41,7 @@ export function useVirtualGrid({
   const [gridOffsetTop, setGridOffsetTop] = useState(0);
   const [measuredCardHeight, setMeasuredCardHeight] = useState(0);
   const [gridConfig, setGridConfig] = useState(() => getTailwindGridConfig(type));
+  const isVirtualized = totalItems > gridConfig.cols * 3;
 
   // 1. Observe container width and window resize
   useEffect(() => {
@@ -71,7 +72,7 @@ export function useVirtualGrid({
       ro.disconnect();
       window.removeEventListener('resize', handleResize);
     };
-  }, [type]);
+  }, [type, isVirtualized, totalItems]);
 
   // 2. Measure actual card height from rendered DOM element (.group)
   useEffect(() => {
@@ -85,7 +86,7 @@ export function useVirtualGrid({
         setMeasuredCardHeight(h);
       }
     }
-  }, [containerWidth, gridConfig.cols, measuredCardHeight]);
+  }, [containerWidth, gridConfig.cols, measuredCardHeight, isVirtualized, totalItems]);
 
   // 3. Measure gridOffsetTop and viewportHeight synchronously before paint
   useLayoutEffect(() => {
@@ -154,7 +155,7 @@ export function useVirtualGrid({
         window.cancelAnimationFrame(rafId);
       }
     };
-  }, []);
+  }, [isVirtualized, totalItems]);
 
   const { cols, gap } = gridConfig;
 
@@ -210,6 +211,6 @@ export function useVirtualGrid({
     rowHeight,
     totalHeight,
     visibleRowIndices,
-    isVirtualized: totalItems > cols * 3, // Only virtualize if more than 3 rows
+    isVirtualized,
   };
 }

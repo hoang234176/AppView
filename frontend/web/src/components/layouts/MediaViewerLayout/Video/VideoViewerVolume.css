@@ -1,0 +1,129 @@
+/* VideoViewerVolume.css - Scoped styles cho nút âm lượng mở rộng viên thuốc */
+
+.video-viewer-volume {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  width: 40px;
+  border-radius: 20px;
+  background-color: rgba(255, 255, 255, 0.12);
+  color: #f1f5f9;
+  overflow: hidden;
+  cursor: default;
+  user-select: none;
+  flex-shrink: 0;
+  padding: 0;
+  margin: 0;
+  box-sizing: border-box;
+  transition: width 0.22s cubic-bezier(0.25, 1, 0.5, 1), background-color 0.15s ease;
+}
+
+/* Khi hover hoặc đang kéo rê chuột (dragging): mở rộng ngang thành viên thuốc */
+.video-viewer-volume:hover,
+.video-viewer-volume--expanded {
+  width: 140px;
+  background-color: rgba(255, 255, 255, 0.22);
+}
+
+/* Nút bấm loa bên trái (Click để bật/tắt Mute) */
+.video-viewer-volume__btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: default;
+  padding: 0;
+  margin: 0;
+  flex-shrink: 0;
+  transition: transform 0.12s ease;
+}
+
+.video-viewer-volume__btn:active {
+  transform: scale(0.92);
+}
+
+.video-viewer-volume__icon {
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+
+/* Khung rãnh trượt âm lượng nằm ngang */
+.video-viewer-volume__slider {
+  width: 88px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  padding-right: 12px;
+  margin: 0;
+  cursor: default;
+  touch-action: none;
+  box-sizing: border-box;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+
+.video-viewer-volume:hover .video-viewer-volume__slider,
+.video-viewer-volume--expanded .video-viewer-volume__slider {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Rãnh trượt nền xám mờ */
+.video-viewer-volume__track {
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background-color: rgba(255, 255, 255, 0.28);
+  position: relative;
+  overflow: visible;
+  padding: 0;
+  margin: 0;
+  transition: height 0.14s ease;
+}
+
+.video-viewer-volume__slider:hover .video-viewer-volume__track,
+.video-viewer-volume--dragging .video-viewer-volume__track {
+  height: 5px;
+  border-radius: 2.5px;
+}
+
+/* Thanh tiến trình âm lượng trắng */
+.video-viewer-volume__fill {
+  height: 100%;
+  border-radius: inherit;
+  background-color: #ffffff;
+  position: relative;
+  padding: 0;
+  margin: 0;
+}
+
+/* Nút tròn con chạy (Thumb) */
+.video-viewer-volume__thumb {
+  position: absolute;
+  right: -5px;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background-color: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  transform: translateY(-50%) scale(1);
+  transition: transform 0.14s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.14s ease;
+  pointer-events: none;
+  padding: 0;
+  margin: 0;
+}
+
+.video-viewer-volume__slider:hover .video-viewer-volume__thumb,
+.video-viewer-volume--dragging .video-viewer-volume__thumb {
+  transform: translateY(-50%) scale(1.2);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}

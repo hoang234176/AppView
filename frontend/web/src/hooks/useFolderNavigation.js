@@ -4,6 +4,11 @@ import { isServerConfigured, getActiveDrive, setActiveDrive } from '../api/axios
 
 const PAGE_SIZE = 20;
 
+const isDriveMounted = (drive) =>
+  Boolean(drive) &&
+  drive.available !== false &&
+  (drive.totalBytes === undefined || drive.totalBytes > 0);
+
 export function useFolderNavigation({
   configVersion,
   isConnected,
@@ -19,9 +24,20 @@ export function useFolderNavigation({
     return params.get('path') || '';
   };
 
+  const getInitialDriveFromUrl = () => {
+    const params = new URLSearchParams(window.location.search);
+    const driveFromUrl = params.get('drive');
+    if (driveFromUrl && driveFromUrl.trim() !== '') {
+      const cleanDrive = driveFromUrl.trim();
+      setActiveDrive(cleanDrive);
+      return cleanDrive;
+    }
+    return getActiveDrive();
+  };
+
   const [currentPath, setCurrentPath] = useState(getInitialPathFromUrl);
   const [drives, setDrives] = useState([]);
-  const [activeDrive, setActiveDriveState] = useState(getActiveDrive);
+  const [activeDrive, setActiveDriveState] = useState(getInitialDriveFromUrl);
   const [folders, setFolders] = useState([]);
   const [pictures, setPictures] = useState([]);
   const [videos, setVideos] = useState([]);
@@ -40,6 +56,7 @@ export function useFolderNavigation({
 
   const activeControllerRef = useRef(null);
   const handleRefreshAllRef = useRef(null);
+  const initialUrlSyncedRef = useRef(false);
 
   useEffect(() => {
     setFolderLimit(PAGE_SIZE);
@@ -47,19 +64,45 @@ export function useFolderNavigation({
     setVideoLimit(PAGE_SIZE);
   }, [currentPath, searchQuery]);
 
-  const updateUrlPath = useCallback((path) => {
+  const updateUrlPath = useCallback((path, drive = activeDrive, replace = false) => {
     const url = new URL(window.location.href);
+    if (drive && String(drive).trim() !== '') {
+      url.searchParams.set('drive', String(drive).trim());
+    } else {
+      url.searchParams.delete('drive');
+    }
     if (path && path.trim() !== '') {
       url.searchParams.set('path', path);
     } else {
       url.searchParams.delete('path');
     }
-    window.history.pushState({ path }, '', url.toString());
-  }, []);
+    const nextState = { path, drive };
+    if (replace) {
+      window.history.replaceState(nextState, '', url.toString());
+    } else {
+      window.history.pushState(nextState, '', url.toString());
+    }
+  }, [activeDrive]);
+
+  useEffect(() => {
+    if (initialUrlSyncedRef.current) return;
+    initialUrlSyncedRef.current = true;
+    const params = new URLSearchParams(window.location.search);
+    if (!params.get('drive') && activeDrive) {
+      updateUrlPath(currentPath, activeDrive, true);
+    }
+  }, [activeDrive, currentPath, updateUrlPath]);
 
   useEffect(() => {
     const handlePopState = () => {
-      const pathFromUrl = new URLSearchParams(window.location.search).get('path') || '';
+      const params = new URLSearchParams(window.location.search);
+      const pathFromUrl = params.get('path') || '';
+      const driveFromUrl = params.get('drive');
+      if (driveFromUrl && driveFromUrl.trim() !== '') {
+        const cleanDrive = driveFromUrl.trim();
+        setActiveDrive(cleanDrive);
+        setActiveDriveState(cleanDrive);
+      }
       setCurrentPath(pathFromUrl);
     };
     window.addEventListener('popstate', handlePopState);
@@ -89,9 +132,27 @@ export function useFolderNavigation({
     setActiveDrive(driveId);
     setActiveDriveState(driveId);
     setCurrentPath('');
-    updateUrlPath('');
+    updateUrlPath('', driveId);
     setPage(1);
   }, [activeDrive, isSelectMode, handleExitSelectMode, updateUrlPath]);
+
+  useEffect(() => {
+    if (!Array.isArray(drives) || drives.length === 0) return;
+    const currentDriveObj = drives.find((d) => d.id === activeDrive);
+    if (isDriveMounted(currentDriveObj)) return;
+
+    const fallbackDrive = drives.find(isDriveMounted);
+    if (!fallbackDrive || fallbackDrive.id === activeDrive) return;
+
+    if (isSelectMode && handleExitSelectMode) {
+      handleExitSelectMode();
+    }
+    setActiveDrive(fallbackDrive.id);
+    setActiveDriveState(fallbackDrive.id);
+    setCurrentPath('');
+    updateUrlPath('', fallbackDrive.id, true);
+    setPage(1);
+  }, [drives, activeDrive, isSelectMode, handleExitSelectMode, updateUrlPath]);
 
   const loadTreeData = useCallback(async (drive = activeDrive) => {
     if (!isServerConfigured()) {
@@ -187,6 +248,7 @@ export function useFolderNavigation({
           setTotalVideos(0);
         }
         setErrorInfo(result);
+        loadDrives();
       }
     } catch {
       if (!controller.signal.aborted) {
@@ -198,7 +260,7 @@ export function useFolderNavigation({
         setIsLoadingMore(false);
       }
     }
-  }, [currentPath, setIsConnected, setShowConfigModal]);
+  }, [currentPath, loadDrives, setIsConnected, setShowConfigModal]);
 
   const handleRefreshAll = useCallback(() => {
     loadDrives();
@@ -215,11 +277,11 @@ export function useFolderNavigation({
     if (isSelectMode && handleExitSelectMode) {
       handleExitSelectMode();
     }
-    updateUrlPath(newPath);
+    updateUrlPath(newPath, activeDrive);
     setCurrentPath(newPath);
     if (setSearchQuery) setSearchQuery('');
     setPage(1);
-  }, [currentPath, isSelectMode, handleExitSelectMode, updateUrlPath, setSearchQuery]);
+  }, [currentPath, activeDrive, isSelectMode, handleExitSelectMode, updateUrlPath, setSearchQuery]);
 
   useEffect(() => {
     if (!isConnected) return;
@@ -229,7 +291,7 @@ export function useFolderNavigation({
   useEffect(() => {
     if (!isConnected) return;
     loadData(currentPath, { limit: 0 }, false);
-  }, [currentPath, configVersion, isConnected, loadData]);
+  }, [currentPath, activeDrive, configVersion, isConnected, loadData]);
 
   const hasMore = (totalFolders > folders.length) || (totalPictures > pictures.length) || (totalVideos > videos.length);
 

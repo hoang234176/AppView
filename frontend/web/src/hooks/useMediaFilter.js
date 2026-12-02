@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 
 /**
  * useMediaFilter — Custom hook managing multi-select file types and social network filters
@@ -15,11 +15,31 @@ export function useMediaFilter({ folders = [], pictures = [], videos = [], searc
   // mxhs: Set of ('youtube' | 'tiktok' | 'facebook' | 'instagram' | 'telegram' | 'x') - empty means show all
   const [fileTypeFilters, setFileTypeFilters] = useState(new Set());
   const [mxhFilters, setMxhFilters] = useState(new Set());
+  const [appliedFileTypeFilters, setAppliedFileTypeFilters] = useState(new Set());
+  const [appliedMxhFilters, setAppliedMxhFilters] = useState(new Set());
+  const [isFiltering, setIsFiltering] = useState(false);
+  const isFirstFilterRender = useRef(true);
+
+  useEffect(() => {
+    if (isFirstFilterRender.current) {
+      isFirstFilterRender.current = false;
+      return;
+    }
+
+    setIsFiltering(true);
+    const timer = setTimeout(() => {
+      setAppliedFileTypeFilters(fileTypeFilters);
+      setAppliedMxhFilters(mxhFilters);
+      setIsFiltering(false);
+    }, 400);
+
+    return () => clearTimeout(timer);
+  }, [fileTypeFilters, mxhFilters]);
 
   const matchesMxh = useCallback((name) => {
-    if (!name || mxhFilters.size === 0) return true;
+    if (!name || appliedMxhFilters.size === 0) return true;
     const lower = name.toLowerCase();
-    for (const mxh of mxhFilters) {
+    for (const mxh of appliedMxhFilters) {
       if (mxh === 'youtube' && (lower.startsWith('[youtube]') || lower.includes('[youtube]'))) return true;
       if (mxh === 'tiktok' && (lower.startsWith('[tiktok]') || lower.includes('[tiktok]'))) return true;
       if (mxh === 'facebook' && (lower.startsWith('[facebook]') || lower.includes('[facebook]'))) return true;
@@ -28,12 +48,12 @@ export function useMediaFilter({ folders = [], pictures = [], videos = [], searc
       if (mxh === 'x' && (lower.startsWith('[x]') || lower.includes('[x]'))) return true;
     }
     return false;
-  }, [mxhFilters]);
+  }, [appliedMxhFilters]);
 
   const filteredFolders = useMemo(() => {
-    if (fileTypeFilters.size > 0 && !fileTypeFilters.has('folder')) return [];
+    if (appliedFileTypeFilters.size > 0 && !appliedFileTypeFilters.has('folder')) return [];
     let list = folders;
-    if (mxhFilters.size > 0) {
+    if (appliedMxhFilters.size > 0) {
       list = list.filter((f) => matchesMxh(f.name));
     }
     if (!searchQuery.trim()) return list;
@@ -42,12 +62,12 @@ export function useMediaFilter({ folders = [], pictures = [], videos = [], searc
       f.name?.toLowerCase().includes(q) ||
       f.path?.toLowerCase().includes(q)
     );
-  }, [folders, searchQuery, fileTypeFilters, mxhFilters, matchesMxh]);
+  }, [folders, searchQuery, appliedFileTypeFilters, appliedMxhFilters, matchesMxh]);
 
   const filteredPictures = useMemo(() => {
-    if (fileTypeFilters.size > 0 && !fileTypeFilters.has('picture')) return [];
+    if (appliedFileTypeFilters.size > 0 && !appliedFileTypeFilters.has('picture')) return [];
     let list = pictures;
-    if (mxhFilters.size > 0) {
+    if (appliedMxhFilters.size > 0) {
       list = list.filter((p) => matchesMxh(p.name));
     }
     if (!searchQuery.trim()) return list;
@@ -56,12 +76,12 @@ export function useMediaFilter({ folders = [], pictures = [], videos = [], searc
       p.name?.toLowerCase().includes(q) ||
       p.path?.toLowerCase().includes(q)
     );
-  }, [pictures, searchQuery, fileTypeFilters, mxhFilters, matchesMxh]);
+  }, [pictures, searchQuery, appliedFileTypeFilters, appliedMxhFilters, matchesMxh]);
 
   const filteredVideos = useMemo(() => {
-    if (fileTypeFilters.size > 0 && !fileTypeFilters.has('video')) return [];
+    if (appliedFileTypeFilters.size > 0 && !appliedFileTypeFilters.has('video')) return [];
     let list = videos;
-    if (mxhFilters.size > 0) {
+    if (appliedMxhFilters.size > 0) {
       list = list.filter((v) => matchesMxh(v.name));
     }
     if (!searchQuery.trim()) return list;
@@ -70,7 +90,7 @@ export function useMediaFilter({ folders = [], pictures = [], videos = [], searc
       v.name?.toLowerCase().includes(q) ||
       v.path?.toLowerCase().includes(q)
     );
-  }, [videos, searchQuery, fileTypeFilters, mxhFilters, matchesMxh]);
+  }, [videos, searchQuery, appliedFileTypeFilters, appliedMxhFilters, matchesMxh]);
 
   const visibleFolders = filteredFolders;
   const visiblePictures = filteredPictures;
@@ -90,5 +110,6 @@ export function useMediaFilter({ folders = [], pictures = [], videos = [], searc
     visiblePictures,
     visibleVideos,
     hasContent,
+    isFiltering,
   };
 }

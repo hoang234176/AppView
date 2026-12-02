@@ -1,5 +1,6 @@
 /* PictureGrid.css */
 .picture-grid-section {
+  width: 100%;
   max-width: 80rem;
   margin-left: auto;
   margin-right: auto;
@@ -8,8 +9,6 @@
   padding-top: 1rem;
   padding-bottom: 0.5rem;
   margin-bottom: 0.5rem;
-  content-visibility: auto;
-  contain-intrinsic-size: 400px;
 }
 
 @media (min-width: 640px) {

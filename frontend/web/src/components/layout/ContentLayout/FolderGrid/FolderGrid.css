@@ -1,5 +1,6 @@
 /* FolderGrid.css */
 .folder-grid-section {
+  width: 100%;
   padding-left: 1.5rem;
   padding-right: 1.5rem;
   padding-top: 1rem;
@@ -8,8 +9,6 @@
   margin-left: auto;
   margin-right: auto;
   margin-bottom: 0.5rem;
-  content-visibility: auto;
-  contain-intrinsic-size: 320px;
 }
 
 @media (min-width: 640px) {
