@@ -19,17 +19,6 @@ osascript \
     -e 'tell application "Terminal" to set number of rows of front window to 30' \
     2>/dev/null
 
-# Nạp biến môi trường nếu có
-if [ -f "$ROOT_DIR/backend/.env" ]; then
-    set -a
-    source "$ROOT_DIR/backend/.env"
-    set +a
-elif [ -f "$ROOT_DIR/.env" ]; then
-    set -a
-    source "$ROOT_DIR/.env"
-    set +a
-fi
-
 # Hàm đóng cửa sổ Terminal khi thoát
 close_terminal_window() {
     osascript -e 'tell application "Terminal" to close (first window whose frontmost is true)' 2>/dev/null || \
@@ -82,10 +71,10 @@ cleanup_ports() {
         ports+=(5173)
     fi
     for port in "${ports[@]}"; do
-        pids=$(lsof -ti :$port 2>/dev/null)
+        pids=$(lsof -tiTCP:$port -sTCP:LISTEN 2>/dev/null)
         if [ -n "$pids" ]; then
             echo " [CLEANUP] Đang dừng tiến trình cũ trên port :$port (PID: $pids)..."
-            kill -9 $pids 2>/dev/null
+            echo "$pids" | xargs kill -9 2>/dev/null
         fi
     done
 }
@@ -146,37 +135,60 @@ shutdown_all() {
 # Không bắt EXIT/WINCH để resize hoặc mở tab Terminal không làm backend thoát.
 trap shutdown_all SIGINT SIGTERM
 
-# 1. Khởi chạy Coordinator (:8090)
+# 1. Khởi chạy Coordinator (:8090 - mở cho mạng LAN/Wi-Fi)
 echo " [1/3] Đang khởi chạy Coordinator (:8090)..."
-(cd "$ROOT_DIR/backend/coordinator" && go run cmd/coordinator/main.go) &
+(
+    cd "$ROOT_DIR/backend/coordinator" || exit 1
+    if [ ! -x "./coordinator" ]; then
+        go build -o coordinator ./cmd/coordinator || exit 1
+    fi
+    exec ./coordinator
+) &
 PIDS+=($!)
 sleep 1
 
-# 2. Khởi chạy Storage (:8080)
+# 2. Khởi chạy Storage (:8080 - mở cho mạng LAN/Wi-Fi)
 echo " [2/3] Đang khởi chạy Storage (:8080)..."
-(cd "$ROOT_DIR/backend/storage" && go run main.go) &
+(
+    cd "$ROOT_DIR/backend/storage" || exit 1
+    if [ ! -x "./backend" ]; then
+        go build -o backend . || exit 1
+    fi
+    exec ./backend
+) &
 PIDS+=($!)
 sleep 1
 
-# 3. Khởi chạy Download (:5002)
+# 3. Khởi chạy Download (:5002 - mở cho mạng LAN/Wi-Fi, không --reload)
 echo " [3/3] Đang khởi chạy Download (:5002)..."
 PYTHON_CMD="python3"
-if [ -f "$ROOT_DIR/backend/download/venv/bin/python" ]; then
+if [ -x "$ROOT_DIR/backend/download/.venv/bin/python" ]; then
+    PYTHON_CMD="$ROOT_DIR/backend/download/.venv/bin/python"
+elif [ -x "$ROOT_DIR/backend/download/venv/bin/python" ]; then
     PYTHON_CMD="$ROOT_DIR/backend/download/venv/bin/python"
-elif [ -f "$ROOT_DIR/backend/venv/bin/python" ]; then
-    PYTHON_CMD="$ROOT_DIR/backend/venv/bin/python"
-elif [ -f "$ROOT_DIR/venv/bin/python" ]; then
-    PYTHON_CMD="$ROOT_DIR/venv/bin/python"
+elif [ -x "$ROOT_DIR/backend/.venv/bin/python" ]; then
+    PYTHON_CMD="$ROOT_DIR/backend/.venv/bin/python"
+elif [ -x "$ROOT_DIR/.venv/bin/python" ]; then
+    PYTHON_CMD="$ROOT_DIR/.venv/bin/python"
 fi
 
-(cd "$ROOT_DIR/backend/download" && source .venv/bin/activate && "$PYTHON_CMD" -u main.py) &
+(
+    cd "$ROOT_DIR/backend/download" || exit 1
+    exec "$PYTHON_CMD" -m uvicorn main:app --host 0.0.0.0 --port 5002
+) &
 PIDS+=($!)
 
-# 4. Khởi chạy Frontend Web (:5173 - host LAN) nếu chọn option 2
+# 4. Khởi chạy Frontend Web (:5173 - chỉ chạy nội bộ localhost) nếu chọn option 2
 if [ "$START_FRONTEND" -eq 1 ]; then
     sleep 1
-    echo " [4/4] Đang khởi chạy Frontend Web (:5173 --host)..."
-    (cd "$ROOT_DIR/frontend/web" && npm run dev -- --host) &
+    echo " [4/4] Đang khởi chạy Frontend Web (:5173 - nội bộ localhost)..."
+    (
+        cd "$ROOT_DIR/frontend/web" || exit 1
+        if [ ! -d "./dist" ]; then
+            npm run build || exit 1
+        fi
+        exec npm run preview -- --port 5173
+    ) &
     PIDS+=($!)
 fi
 
@@ -188,11 +200,11 @@ else
     echo " ✅ 3 BACKEND SERVICE APPVIEW ĐÃ KHỞI CHẠY THÀNH CÔNG!"
 fi
 echo "----------------------------------------------------------------------"
-echo "  • Coordinator   : http://localhost:8090 (WS: /ws/workers, /ws/events)"
-echo "  • Storage       : http://localhost:8080 (Media & Filesystem)"
-echo "  • Download      : http://localhost:5002 (Python Resolver)"
+echo "  • Coordinator   : http://0.0.0.0:8090 (WS: /ws/workers, /ws/events - LAN/Wi-Fi)"
+echo "  • Storage       : http://0.0.0.0:8080 (Media & Filesystem - LAN/Wi-Fi)"
+echo "  • Download      : http://0.0.0.0:5002 (Python Resolver - LAN/Wi-Fi)"
 if [ "$START_FRONTEND" -eq 1 ]; then
-    echo "  • Frontend Web  : http://localhost:5173 (mở mạng LAN qua IP máy)"
+    echo "  • Frontend Web  : http://localhost:5173 (chỉ chạy nội bộ localhost)"
 fi
 echo "======================================================================"
 echo ""

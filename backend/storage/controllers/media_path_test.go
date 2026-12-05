@@ -156,3 +156,54 @@ func TestFolderListingDoesNotGenerateThumbnails(t *testing.T) {
 		t.Fatalf("listing created thumbnail cache: %v", err)
 	}
 }
+
+func TestServeThumbnailSetsCacheControlAndETag(t *testing.T) {
+	root := t.TempDir()
+	relativePath := "album/sample.jpg"
+	fullPath := filepath.Join(root, filepath.FromSlash(relativePath))
+	if err := os.MkdirAll(filepath.Dir(fullPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fullPath, []byte("image-bytes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	thumbPath := filepath.Join(root, ".thumbnails", filepath.FromSlash(relativePath)+".jpg")
+	if err := os.MkdirAll(filepath.Dir(thumbPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(thumbPath, []byte("thumb-bytes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	app := fiber.New()
+	app.Get("/api/v1/thumbnails/*", ServeThumbnail)
+
+	target := "/api/v1/thumbnails/" + utils.EncodePathSegments(relativePath) + "?root_path=" + url.QueryEscape(root)
+	resp, err := app.Test(httptest.NewRequest("GET", target, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+
+	if resp.StatusCode != fiber.StatusOK {
+		t.Fatalf("status = %d, want %d", resp.StatusCode, fiber.StatusOK)
+	}
+	if got := resp.Header.Get("Cache-Control"); got != "public, max-age=604800" {
+		t.Fatalf("Cache-Control = %q, want %q", got, "public, max-age=604800")
+	}
+	etag := resp.Header.Get("ETag")
+	if etag == "" || resp.Header.Get("Last-Modified") == "" {
+		t.Fatalf("missing ETag (%q) or Last-Modified (%q)", etag, resp.Header.Get("Last-Modified"))
+	}
+
+	revalReq := httptest.NewRequest("GET", target, nil)
+	revalReq.Header.Set("If-None-Match", etag)
+	revalResp, err := app.Test(revalReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revalResp.Body.Close()
+	if revalResp.StatusCode != fiber.StatusNotModified {
+		t.Fatalf("revalidation status = %d, want %d", revalResp.StatusCode, fiber.StatusNotModified)
+	}
+}

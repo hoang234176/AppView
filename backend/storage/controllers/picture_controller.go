@@ -1,6 +1,8 @@
 package controllers
 
 import (
+	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -48,7 +50,7 @@ func ServeThumbnail(c *fiber.Ctx) error {
 
 	// EnsureThumbnail handles validation, 0-byte cleanup, in-flight deduplication, and atomic creation
 	if err := utils.EnsureThumbnail(fullPath, thumbPath); err == nil {
-		return utils.ServeFileSafely(c, thumbPath)
+		return serveCachedThumbnail(c, thumbPath)
 	}
 
 	if utils.IsImageFile(resolvedRelPath) {
@@ -56,8 +58,23 @@ func ServeThumbnail(c *fiber.Ctx) error {
 			utils.LogEvent("WARN", "thumbnail source file not found", map[string]any{"action": "thumbnail_open", "decodedRelativePath": resolvedRelPath, "error": statErr.Error()})
 			return c.Status(fiber.StatusNotFound).SendString("No thumbnail")
 		}
-		return utils.ServeFileSafely(c, fullPath)
+		return serveCachedThumbnail(c, fullPath)
 	}
 
 	return c.Status(fiber.StatusNotFound).SendString("No thumbnail")
+}
+
+// serveCachedThumbnail sets HTTP cache headers (Cache-Control, ETag, Last-Modified)
+// so browsers reuse cached thumbnails on scroll without re-requesting the backend.
+func serveCachedThumbnail(c *fiber.Ctx, path string) error {
+	c.Set(fiber.HeaderCacheControl, "public, max-age=604800")
+	if info, err := os.Stat(path); err == nil {
+		etag := fmt.Sprintf(`"%x-%x"`, info.Size(), info.ModTime().UnixNano())
+		c.Set(fiber.HeaderETag, etag)
+		c.Set(fiber.HeaderLastModified, info.ModTime().UTC().Format(http.TimeFormat))
+		if c.Get(fiber.HeaderIfNoneMatch) == etag {
+			return c.SendStatus(fiber.StatusNotModified)
+		}
+	}
+	return utils.ServeFileSafely(c, path)
 }
