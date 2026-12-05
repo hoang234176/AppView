@@ -9,6 +9,7 @@ __pycache__/
 
 # Go
 /backend/storage/backend
+/backend/coordinator/coordinator
 
 # AppView local state & temporary build artifacts
 .tmp-appview/
